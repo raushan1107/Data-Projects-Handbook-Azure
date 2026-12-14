@@ -1,0 +1,632 @@
+[
+  {
+    "id": "J001",
+    "city": "Remote",
+    "title": "Cosmos DB Developer",
+    "company": "Learnly EdTech",
+    "type": "contract",
+    "skills": [
+      "Cosmos DB",
+      "Python",
+      "NoSQL data modelling"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-06",
+    "day_rate_inr": 10000,
+    "contract_months": 6,
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J002",
+    "city": "Hyderabad",
+    "title": "Analytics Engineer",
+    "company": "Kirana Cloud",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "dbt"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-11-05",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "applicants": []
+  },
+  {
+    "id": "J003",
+    "city": "Pune",
+    "title": "Junior Data Engineer",
+    "company": "Learnly EdTech",
+    "type": "full-time",
+    "skills": [
+      "Python",
+      "SQL",
+      "Azure Data Factory",
+      "Spark"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-10-20",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "office": {
+      "area": "Cyber City",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J004",
+    "city": "Hyderabad",
+    "title": "Fabric Data Engineer",
+    "company": "Learnly EdTech",
+    "type": "full-time",
+    "skills": [
+      "Fabric",
+      "Spark",
+      "Python"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-17",
+    "salary_lpa": {
+      "min": 5,
+      "max": 9
+    },
+    "applicants": []
+  },
+  {
+    "id": "J005",
+    "city": "Gurugram",
+    "title": "Data Analyst Intern",
+    "company": "Learnly EdTech",
+    "type": "internship",
+    "skills": [
+      "Excel",
+      "SQL",
+      "Power BI"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-12-18",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 6,
+    "office": {
+      "area": "Cyber City",
+      "days_in_office": 5
+    },
+    "perks": [
+      "Health insurance",
+      "Flexible hours"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J006",
+    "city": "Noida",
+    "title": "Database Administrator",
+    "company": "AgriSense Labs",
+    "type": "full-time",
+    "skills": [
+      "T-SQL",
+      "Azure SQL"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-12-03",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 3
+    },
+    "applicants": []
+  },
+  {
+    "id": "J007",
+    "city": "Remote",
+    "title": "Reporting Analyst",
+    "company": "AgriSense Labs",
+    "type": "part-time",
+    "skills": [
+      "Excel",
+      "Power BI",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-10-25",
+    "salary_lpa": {
+      "min": 12,
+      "max": 16
+    },
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J008",
+    "city": "Bengaluru",
+    "title": "Data Engineering Intern",
+    "company": "UrbanRide Mobility",
+    "type": "internship",
+    "skills": [
+      "Python",
+      "SQL",
+      "Azure Storage"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-09-14",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 3,
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 2
+    },
+    "perks": [
+      "Certification vouchers",
+      "Learning budget"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J009",
+    "city": "Pune",
+    "title": "BI Developer",
+    "company": "Cartwise Logistics",
+    "type": "full-time",
+    "skills": [
+      "Power BI",
+      "DAX"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-24",
+    "salary_lpa": {
+      "min": 5,
+      "max": 11
+    },
+    "perks": [
+      "Certification vouchers",
+      "Learning budget"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J010",
+    "city": "Bengaluru",
+    "title": "Data Analyst",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-11-01",
+    "salary_lpa": {
+      "min": 5,
+      "max": 8
+    },
+    "office": {
+      "area": "HITEC City",
+      "days_in_office": 5
+    },
+    "applicants": []
+  },
+  {
+    "id": "J011",
+    "city": "Gurugram",
+    "title": "Cosmos DB Developer",
+    "company": "ShopNest",
+    "type": "contract",
+    "skills": [
+      "Cosmos DB",
+      "Python"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-12-09",
+    "day_rate_inr": 6000,
+    "contract_months": 9,
+    "office": {
+      "area": "Whitefield",
+      "days_in_office": 3
+    },
+    "perks": [
+      "Health insurance",
+      "Learning budget"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J012",
+    "city": "Noida",
+    "title": "Analytics Engineer",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "dbt",
+      "Python",
+      "Fabric"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-09-20",
+    "salary_lpa": {
+      "min": 6,
+      "max": 10
+    },
+    "perks": [
+      "Flexible hours",
+      "Certification vouchers"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J013",
+    "city": "Remote",
+    "title": "Junior Data Engineer",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "Python",
+      "SQL"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-21",
+    "salary_lpa": {
+      "min": 5,
+      "max": 9
+    },
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J014",
+    "city": "Hyderabad",
+    "title": "Fabric Data Engineer",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "Fabric",
+      "Spark"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-10-24",
+    "salary_lpa": {
+      "min": 12,
+      "max": 15
+    },
+    "applicants": []
+  },
+  {
+    "id": "J015",
+    "city": "Pune",
+    "title": "Data Analyst Intern",
+    "company": "Learnly EdTech",
+    "type": "internship",
+    "skills": [
+      "Excel",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-12-02",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 3,
+    "office": {
+      "area": "Whitefield",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J016",
+    "city": "Hyderabad",
+    "title": "Database Administrator",
+    "company": "AgriSense Labs",
+    "type": "full-time",
+    "skills": [
+      "T-SQL",
+      "Azure SQL",
+      "Backup and restore"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-12-10",
+    "salary_lpa": {
+      "min": 10,
+      "max": 13
+    },
+    "applicants": []
+  },
+  {
+    "id": "J017",
+    "city": "Gurugram",
+    "title": "Reporting Analyst",
+    "company": "Kirana Cloud",
+    "type": "part-time",
+    "skills": [
+      "Excel",
+      "Power BI"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-09-09",
+    "salary_lpa": {
+      "min": 5,
+      "max": 8
+    },
+    "perks": [
+      "Certification vouchers",
+      "Flexible hours"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J018",
+    "city": "Noida",
+    "title": "Data Engineering Intern",
+    "company": "MediTrack Health",
+    "type": "internship",
+    "skills": [
+      "Python",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-09-06",
+    "stipend_per_month_inr": 20000,
+    "duration_months": 6,
+    "applicants": []
+  },
+  {
+    "id": "J019",
+    "city": "Remote",
+    "title": "BI Developer",
+    "company": "BrightPath Institute",
+    "type": "full-time",
+    "skills": [
+      "Power BI",
+      "DAX",
+      "Data modelling"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-12-11",
+    "salary_lpa": {
+      "min": 12,
+      "max": 15
+    },
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J020",
+    "city": "Bengaluru",
+    "title": "Data Analyst",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-11-02",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "applicants": []
+  },
+  {
+    "id": "J021",
+    "city": "Pune",
+    "title": "Cosmos DB Developer",
+    "company": "PaySetu Fintech",
+    "type": "contract",
+    "skills": [
+      "Cosmos DB",
+      "Python"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-09-15",
+    "day_rate_inr": 10000,
+    "contract_months": 6,
+    "applicants": []
+  },
+  {
+    "id": "J022",
+    "city": "Bengaluru",
+    "title": "Analytics Engineer",
+    "company": "Kirana Cloud",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "dbt",
+      "Python"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-09-22",
+    "salary_lpa": {
+      "min": 8,
+      "max": 10
+    },
+    "applicants": []
+  },
+  {
+    "id": "J023",
+    "city": "Gurugram",
+    "title": "Junior Data Engineer",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "Python",
+      "SQL",
+      "Azure Data Factory"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-09-20",
+    "salary_lpa": {
+      "min": 12,
+      "max": 18
+    },
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 5
+    },
+    "perks": [
+      "Health insurance",
+      "Flexible hours"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J024",
+    "city": "Noida",
+    "title": "Fabric Data Engineer",
+    "company": "UrbanRide Mobility",
+    "type": "full-time",
+    "skills": [
+      "Fabric",
+      "Spark",
+      "Python"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-12-24",
+    "salary_lpa": {
+      "min": 12,
+      "max": 18
+    },
+    "applicants": []
+  },
+  {
+    "id": "J025",
+    "city": "Remote",
+    "title": "Data Analyst Intern",
+    "company": "BrightPath Institute",
+    "type": "internship",
+    "skills": [
+      "Excel",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-11-20",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 6,
+    "time_zone": "IST",
+    "perks": [
+      "Health insurance",
+      "Certification vouchers"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J026",
+    "city": "Hyderabad",
+    "title": "Database Administrator",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "T-SQL",
+      "Azure SQL",
+      "Backup and restore",
+      "Performance tuning"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-11-01",
+    "salary_lpa": {
+      "min": 6,
+      "max": 10
+    },
+    "office": {
+      "area": "HITEC City",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J027",
+    "city": "Pune",
+    "title": "Reporting Analyst",
+    "company": "PaySetu Fintech",
+    "type": "part-time",
+    "skills": [
+      "Excel",
+      "Power BI",
+      "SQL"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-11",
+    "salary_lpa": {
+      "min": 8,
+      "max": 12
+    },
+    "office": {
+      "area": "Hinjewadi",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J028",
+    "city": "Hyderabad",
+    "title": "Data Engineering Intern",
+    "company": "AgriSense Labs",
+    "type": "internship",
+    "skills": [
+      "Python",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-11-07",
+    "stipend_per_month_inr": 15000,
+    "duration_months": 3,
+    "applicants": []
+  },
+  {
+    "id": "J029",
+    "city": "Gurugram",
+    "title": "BI Developer",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "Power BI",
+      "DAX",
+      "Data modelling",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-11-27",
+    "salary_lpa": {
+      "min": 5,
+      "max": 7
+    },
+    "perks": [
+      "Learning budget",
+      "Certification vouchers"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J030",
+    "city": "Noida",
+    "title": "Data Analyst",
+    "company": "AgriSense Labs",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel",
+      "DAX"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-12-22",
+    "salary_lpa": {
+      "min": 6,
+      "max": 12
+    },
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 3
+    },
+    "applicants": []
+  }
+]

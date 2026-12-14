@@ -1,0 +1,121 @@
+[
+  {
+    "id": "neha.sharma",
+    "name": "Neha Sharma",
+    "headline": "BCA final year, Power BI and SQL",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel"
+    ],
+    "preferred_cities": [
+      "Noida",
+      "Gurugram",
+      "Remote"
+    ],
+    "certifications": [
+      "DP-900"
+    ],
+    "looking_for": [
+      "internship",
+      "full-time"
+    ],
+    "applied": []
+  },
+  {
+    "id": "arjun.mehta",
+    "name": "Arjun Mehta",
+    "headline": "Python developer moving into data engineering",
+    "skills": [
+      "Python",
+      "SQL",
+      "Spark",
+      "Azure Data Factory"
+    ],
+    "preferred_cities": [
+      "Bengaluru",
+      "Pune"
+    ],
+    "certifications": [
+      "DP-900",
+      "DP-700"
+    ],
+    "experience_years": 2,
+    "looking_for": [
+      "full-time"
+    ],
+    "applied": []
+  },
+  {
+    "id": "fatima.khan",
+    "name": "Fatima Khan",
+    "headline": "Junior DBA, SQL Server",
+    "skills": [
+      "T-SQL",
+      "Azure SQL",
+      "Backup and restore"
+    ],
+    "preferred_cities": [
+      "Hyderabad",
+      "Remote"
+    ],
+    "certifications": [
+      "DP-900"
+    ],
+    "experience_years": 1,
+    "looking_for": [
+      "full-time",
+      "contract"
+    ],
+    "portfolio": "https://github.com/<username>",
+    "applied": []
+  },
+  {
+    "id": "rohit.verma",
+    "name": "Rohit Verma",
+    "headline": "MBA analytics, Excel and DAX",
+    "skills": [
+      "Excel",
+      "DAX",
+      "Power BI",
+      "Data modelling"
+    ],
+    "preferred_cities": [
+      "Gurugram",
+      "Noida"
+    ],
+    "certifications": [],
+    "looking_for": [
+      "full-time",
+      "part-time"
+    ],
+    "applied": []
+  },
+  {
+    "id": "priya.nair",
+    "name": "Priya Nair",
+    "headline": "Final-year B.Tech, loves NoSQL",
+    "skills": [
+      "Python",
+      "Cosmos DB",
+      "NoSQL data modelling"
+    ],
+    "preferred_cities": [
+      "Bengaluru",
+      "Remote"
+    ],
+    "certifications": [
+      "DP-900"
+    ],
+    "looking_for": [
+      "internship",
+      "contract"
+    ],
+    "languages": [
+      "English",
+      "Malayalam",
+      "Hindi"
+    ],
+    "applied": []
+  }
+]

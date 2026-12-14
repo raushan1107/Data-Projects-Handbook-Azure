@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup checklist · Build, Ship, Get Hired · Data</title>
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="setup">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Setup · S0</p>
+  <h1>Setup checklist</h1>
+  <p class="lead">You do setup once and reuse it in every project. Set aside one to two hours, work through the pages in order, and tick each item as you finish it.</p>
+
+  <div class="callout tip">
+    <span class="title">In a hurry? Start M1 now.</span>
+    M1 and M2 run entirely on your laptop. You only need <a href="tools.html">S2 · Install your tools</a> to start them. Do the Azure pages (S1, S3, S4) before M3.
+  </div>
+
+  <figure class="arch" data-arch data-intro="This is everything you will have when setup is done. Press <b>Play</b> for a tour.">
+    <svg viewBox="0 0 900 290" role="img" aria-label="What you will set up: your laptop, GitHub and Azure">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="15" y="25" width="300" height="250" rx="14"/><text class="zone-label" x="30" y="45">Your laptop</text>
+      <rect class="zone" x="345" y="25" width="200" height="250" rx="14"/><text class="zone-label" x="360" y="45">GitHub</text>
+      <rect class="zone" x="575" y="25" width="310" height="250" rx="14"/><text class="zone-label" x="590" y="45">Microsoft Azure</text>
+
+      <g class="node local" id="s-vscode"><rect x="35" y="60" width="260" height="44" rx="9"/><text x="165" y="87" text-anchor="middle">🧑‍💻 VS Code + SQL extensions</text></g>
+      <g class="node local" id="s-python"><rect x="35" y="116" width="260" height="44" rx="9"/><text x="165" y="143" text-anchor="middle">🐍 Python + 🌿 Git</text></g>
+      <g class="node local" id="s-cli"><rect x="35" y="172" width="260" height="44" rx="9"/><text x="165" y="199" text-anchor="middle">⌨️ Azure CLI (signed in)</text></g>
+      <g class="node secret" id="s-env"><rect x="35" y="224" width="260" height="40" rx="9"/><text x="165" y="249" text-anchor="middle">🔑 .env (stays on laptop)</text></g>
+
+      <g class="node" id="s-gh"><rect x="365" y="110" width="160" height="70" rx="10"/><text x="445" y="140" text-anchor="middle">🐙 Your repos</text><text class="sub" x="445" y="160" text-anchor="middle">portfolio</text></g>
+
+      <g class="node azure" id="s-sub"><rect x="595" y="60" width="270" height="44" rx="9"/><text x="730" y="87" text-anchor="middle">💳 Subscription + budget alert</text></g>
+      <g class="node azure" id="s-rg"><rect x="595" y="116" width="270" height="44" rx="9"/><text x="730" y="143" text-anchor="middle">📁 rg-rrdata-&lt;yourname&gt;</text></g>
+      <g class="node azure" id="s-svc"><rect x="595" y="172" width="270" height="92" rx="9"/><text x="730" y="200" text-anchor="middle">🗄️ Data services, added per project</text><text class="sub" x="730" y="222" text-anchor="middle">Azure SQL · Storage · Cosmos DB</text><text class="sub" x="730" y="240" text-anchor="middle">Data Factory · Event Hubs · Fabric</text></g>
+
+      <path class="link" id="s-l-git" d="M295,138 C330,138 330,150 365,150"/>
+      <path class="link" id="s-l-api" d="M295,194 C450,194 520,215 595,215"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["s-vscode","s-python"],"text":"<b>Your laptop</b> is where you write and run code and SQL: VS Code as the editor, with database extensions, Python to run code, Git to track versions. (Page S2)"},
+        {"on":["s-gh","s-l-git"],"text":"<b>GitHub</b> stores your projects online. This is your portfolio, and Git pushes your code there. (Pages S1 and S5)"},
+        {"on":["s-sub","s-rg"],"text":"<b>Azure subscription</b>: your billing account, protected by a budget alert. One <b>resource group</b> holds every resource the projects create, so clean-up is one click. (Pages S1, S3 and S4)"},
+        {"on":["s-svc"],"text":"<b>Data services</b> are added one project at a time: Azure SQL in M3, Storage in M4, Cosmos DB in M5, and so on. Each project says what it creates and how to remove it."},
+        {"on":["s-cli","s-l-api","s-svc","s-env"],"text":"Your code reaches Azure using your <b>Azure CLI sign-in</b>, or a value in a <b>.env</b> file that never goes to GitHub. (Page S3)"}
+      ]
+    </script>
+    <figcaption>The setup you will reuse in every project.</figcaption>
+  </figure>
+
+  <h2>Checklist</h2>
+  <ul class="checklist" id="setup-all">
+    <li><a href="accounts.html">S1</a> · I have a <strong>GitHub account</strong> and can sign in.</li>
+    <li><a href="accounts.html">S1</a> · I have an <strong>Azure subscription</strong> (Azure for Students or free account) and can open <a href="https://portal.azure.com" target="_blank" rel="noopener">portal.azure.com</a>.</li>
+    <li><a href="tools.html">S2</a> · <code>python --version</code> shows 3.11 or newer.</li>
+    <li><a href="tools.html">S2</a> · <code>git --version</code> works, and I have set my Git name and email.</li>
+    <li><a href="tools.html">S2</a> · VS Code is installed with the <strong>Python</strong>, <strong>SQLite Viewer</strong> and <strong>SQL Server (mssql)</strong> extensions.</li>
+    <li><a href="azure-home.html">S3</a> · I have a resource group <code>rg-rrdata-&lt;yourname&gt;</code> in a region near me.</li>
+    <li><a href="azure-home.html">S3</a> · <code>az login</code> works and <code>az account show</code> shows the right subscription.</li>
+    <li><a href="costs.html">S4</a> · I have created a <strong>budget alert</strong> and know how to delete a resource group.</li>
+    <li><a href="github-publish.html">S5</a> · I have read how to publish a project to GitHub. I will do it at the end of M1.</li>
+  </ul>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

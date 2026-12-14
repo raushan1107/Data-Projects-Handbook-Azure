@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M4 · Storage Locker · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Put ShopNest's exports and images in Azure Storage: blob containers, a Data Lake Storage Gen2 folder layout, access tiers and lifecycle rules, short-lived SAS links, Azure Files and Table storage. DP-900 non-relational data on Azure.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="mini-04">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Mini project · M4</p>
+  <h1>Storage Locker (Blob + Data Lake)</h1>
+  <p class="lead">ShopNest's raw data lives in email attachments and on a shared drive. In this project you give it one safe home in <strong>Azure Storage</strong>: a data-lake folder layout that later pipelines will read, access tiers that make old data cheaper, share links that expire, a file share, and a key-value table for delivery zones.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>2 hours</span></div>
+    <div><b>Level</b><span>Beginner</span></div>
+    <div><b>Azure cost</b><span>A few rupees a month</span></div>
+    <div><b>Industry</b><span>E-commerce</span></div>
+    <div><b>Role</b><span>Data engineer</span></div>
+    <div><b>DP-900</b><span>Non-relational data on Azure</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Kabir, Operations Lead, ShopNest</span>
+    "Every month someone emails a 4 MB orders CSV to six people, and product photos sit on a shared drive nobody backs up. Our courier partner needs one product photo now and then, and last time we sent them the whole drive link. Also, our finance team keeps asking why we pay to keep two-year-old order files on fast storage. Can the data team sort this out before we start on proper analytics?"
+  </div>
+  <p><strong>Raushan's note:</strong> "Not everything belongs in a database. Files, images and raw exports go in object storage, and how you lay them out now decides how easy analytics is later. Build the lake folders the way N1 and N2 expect: <code>bronze/shopnest/orders/year=2026/month=03/</code>. Then make old files cheaper, and learn to share one file without sharing everything."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>A <strong>storage account</strong> with <strong>Data Lake Storage Gen2</strong> (hierarchical namespace)</li>
+        <li>Containers <code>lake</code> and <code>images</code>, with a <strong>bronze / date-partitioned</strong> folder layout</li>
+        <li>Uploads with the right <strong>content type</strong> and <strong>metadata</strong></li>
+        <li><strong>Access tiers</strong> applied by a rule, plus a <strong>lifecycle policy</strong> that does it every day</li>
+        <li>A <strong>share link</strong> (user-delegation SAS): read-only, one file, expires in minutes</li>
+        <li><strong>Table storage</strong> for delivery zones: point lookup, partition query, filter scan</li>
+        <li>A <strong>file share</strong> for the warehouse team (portal)</li>
+        <li>A demo of why <strong>renaming a folder</strong> is one operation in a data lake and many in plain blob storage</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I moved an e-commerce company's raw exports and product images into Azure Storage. I enabled Data Lake Storage Gen2 and laid out a bronze zone partitioned by year and month, so pipelines read only the months they need. I set a lifecycle policy that moves order files to Cool after 60 days and Archive after 180, kept containers private, and shared single files with partners using short-lived user-delegation SAS links, so no account key is ever used. Delivery zones went into Table storage as key-value entities, partitioned by state."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-provision-deploy-non-relational-data-services-azure/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore Azure Storage for non-relational data</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>Access tiers for blob data</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/storage/blobs/data-lake-storage-introduction" target="_blank" rel="noopener"><b>Microsoft Learn</b>Introduction to Data Lake Storage</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>Shared access signatures (SAS)</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: M4 build-along</a>
+  </div>
+
+  <h3>One storage account, four services</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Service</th><th>What it stores</th><th>ShopNest uses it for</th><th>In this project</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Blob storage</strong></td><td>Objects (files of any kind) in containers</td><td>Exports, images, anything an app or pipeline reads</td><td>Python</td></tr>
+        <tr><td><strong>Data Lake Storage Gen2</strong></td><td>Blob storage + a real folder tree (hierarchical namespace) and folder permissions</td><td>The analytics lake that N1 and N2 build on</td><td>Python</td></tr>
+        <tr><td><strong>Azure Files</strong></td><td>File shares you mount like a network drive (SMB or NFS)</td><td>The warehouse team's shared folder, replacing the old file server</td><td>Portal</td></tr>
+        <tr><td><strong>Table storage</strong></td><td>Key-value entities: PartitionKey + RowKey + any properties</td><td>Delivery zones looked up by state and pincode</td><td>Python</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>(Queue storage is the fifth: messages between programs. It isn't in DP-900's list and we don't need it.)</p>
+
+  <h3>Access tiers</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tier</th><th>Storage cost</th><th>Read cost</th><th>Minimum stay</th><th>Good for</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Hot</strong></td><td>Highest</td><td>Lowest</td><td>None</td><td>Data read often: this month's orders</td></tr>
+        <tr><td><strong>Cool</strong></td><td>Lower</td><td>Higher</td><td>30 days</td><td>Read now and then: last quarter</td></tr>
+        <tr><td><strong>Cold</strong></td><td>Lower still</td><td>Higher still</td><td>90 days</td><td>Rarely read, but needed fast when it is</td></tr>
+        <tr><td><strong>Archive</strong></td><td>Lowest</td><td>Highest, and <strong>offline</strong></td><td>180 days</td><td>Kept for law or audit. Reading needs <em>rehydration</em>, which takes hours.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Moving a blob out of a tier before its minimum stay costs an early-deletion charge. Archive needs an account with LRS, GRS or RA-GRS redundancy (not zone-redundant), which is why we pick <b>LRS</b> below.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure Storage account</strong> (StorageV2, LRS, hierarchical namespace on)</td><td>Blobs, the lake, the file share, the table</td><td>One account gives you every storage service. At this size it costs a few rupees a month.</td></tr>
+        <tr><td><strong>azure-storage-blob</strong>, <strong>azure-storage-file-datalake</strong></td><td>Upload, list, tier, SAS, rename</td><td>The official SDKs. The Data Lake one adds real folder operations.</td></tr>
+        <tr><td><strong>azure-data-tables</strong></td><td>Table storage</td><td>The current SDK for both Table storage and Cosmos DB's Table API</td></tr>
+        <tr><td><strong>azure-identity</strong></td><td>Keyless sign-in</td><td>Same as M3: your <code>az login</code> on the laptop</td></tr>
+        <tr><td><strong>Azurite</strong> (optional)</td><td>A local storage emulator</td><td>Lets you try blobs and tables offline. See the tip in step 4.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>You finished <a href="mini-01-data-shapes.html">M1</a>, and its <code>data/raw</code> folder exists (<code>python make_data.py</code>).</li>
+    <li>You have a resource group and the Azure CLI (<a href="../setup/azure-home.html">S3</a>), and you've read <a href="../setup/costs.html">S4</a>.</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">How this release was tested</span>
+    The Python code and the app were run end to end against <strong>Azurite</strong>, Microsoft's local storage emulator: uploads, folder listing, tiers (including reading an archived blob), SAS links (200 with the link, 403 without), Table storage queries and the flat-namespace rename. Two paths need a real account and were checked only offline: the user-delegation SAS (signed with your Entra identity) and the one-step rename on a hierarchical namespace.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow ShopNest's files into the storage account.">
+    <svg viewBox="0 0 920 410" role="img" aria-label="Architecture: upload.py and app.py use locker.py to write M1 files into a storage account with containers lake and images, a file share and a table">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="330" height="375" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="380" y="20" width="530" height="375" rx="14"/><text class="zone-label" x="396" y="42">Storage account strrdata&lt;yourname&gt; · Data Lake Gen2</text>
+
+      <g class="node" id="d-m1"><rect x="30" y="65" width="140" height="70" rx="12"/><text x="100" y="92" text-anchor="middle">📦 M1 data/raw</text><text class="sub" x="100" y="111" text-anchor="middle">csv · json · txt</text></g>
+      <g class="node local" id="d-up"><rect x="190" y="65" width="130" height="70" rx="12"/><text x="255" y="95" text-anchor="middle">⬆️ upload.py</text><text class="sub" x="255" y="114" text-anchor="middle">locker.py</text></g>
+      <g class="node local" id="d-app"><rect x="190" y="180" width="130" height="70" rx="12"/><text x="255" y="210" text-anchor="middle">🖥️ app.py</text><text class="sub" x="255" y="229" text-anchor="middle">5 tabs</text></g>
+      <g class="node secret" id="d-tok"><rect x="30" y="300" width="160" height="60" rx="12"/><text x="110" y="326" text-anchor="middle">🎫 Entra token</text><text class="sub" x="110" y="345" text-anchor="middle">+ data-plane roles</text></g>
+      <g class="node" id="d-partner"><rect x="200" y="300" width="120" height="60" rx="12"/><text x="260" y="326" text-anchor="middle">🚚 courier</text><text class="sub" x="260" y="345" text-anchor="middle">has a SAS link</text></g>
+
+      <g class="node azure" id="d-lake"><rect x="400" y="60" width="300" height="150" rx="12"/><text x="550" y="86" text-anchor="middle">🌊 container lake</text><text class="sub" x="550" y="110" text-anchor="middle">bronze/shopnest/orders/year=2026/month=01…12</text><text class="sub" x="550" y="130" text-anchor="middle">bronze/shopnest/products/products.json</text><text class="sub" x="550" y="150" text-anchor="middle">bronze/shopnest/reviews/*.txt</text><text class="sub" x="550" y="180" text-anchor="middle">Hot → Cool → Archive by age</text></g>
+      <g class="node azure" id="d-img"><rect x="400" y="230" width="170" height="60" rx="12"/><text x="485" y="256" text-anchor="middle">🖼️ container images</text><text class="sub" x="485" y="275" text-anchor="middle">products/P001.svg…</text></g>
+      <g class="node azure" id="d-tab"><rect x="590" y="230" width="300" height="60" rx="12"/><text x="740" y="256" text-anchor="middle">🗂️ table deliveryzones</text><text class="sub" x="740" y="275" text-anchor="middle">PartitionKey = state · RowKey = pincode</text></g>
+      <g class="node azure" id="d-files"><rect x="400" y="310" width="170" height="60" rx="12"/><text x="485" y="336" text-anchor="middle">📁 file share</text><text class="sub" x="485" y="355" text-anchor="middle">warehouse (SMB)</text></g>
+      <g class="node azure" id="d-pol"><rect x="720" y="60" width="170" height="150" rx="12"/><text x="805" y="100" text-anchor="middle">⏱️ lifecycle</text><text class="sub" x="805" y="122" text-anchor="middle">policy</text><text class="sub" x="805" y="150" text-anchor="middle">Cool after 60 days</text><text class="sub" x="805" y="170" text-anchor="middle">Archive after 180</text></g>
+
+      <path class="link" id="dl-mu" d="M170,100 L190,100"/>
+      <path class="link" id="dl-ul" d="M320,100 L400,110"/>
+      <path class="link" id="dl-ui" d="M320,120 C360,150 360,250 400,255"/>
+      <path class="link" id="dl-at" d="M320,230 C450,215 600,215 650,230"/>
+      <path class="link" id="dl-pl" d="M720,135 L700,135"/>
+      <path class="link" id="dl-ci" d="M320,330 C360,330 370,280 400,275"/>
+      <path class="link" id="dl-ta" d="M190,330 C210,290 230,270 240,250"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["d-tok","dl-ta","d-app"],"text":"You sign in with <b>az login</b>. Your account needs two <b>data-plane roles</b> on the storage account: <b>Storage Blob Data Contributor</b> and <b>Storage Table Data Contributor</b>. Being the subscription Owner isn't enough to read data."},
+        {"on":["d-m1","dl-mu","d-up","dl-ul","d-lake"],"text":"<b>upload.py</b> splits M1's orders into one CSV per month and uploads them into <b>bronze/shopnest/orders/year=…/month=…/</b>, with the product catalogue and reviews alongside."},
+        {"on":["d-up","dl-ui","d-img"],"text":"Each product gets an image in the <b>images</b> container. Every blob is uploaded with its <b>content type</b>, so a browser shows an SVG as a picture, not a download."},
+        {"on":["d-lake","dl-pl","d-pol"],"text":"Older months move to <b>Cool</b> and <b>Archive</b>: by our code now, and by a <b>lifecycle policy</b> that Azure runs every day."},
+        {"on":["d-partner","dl-ci","d-img"],"text":"The containers are <b>private</b>. The courier gets a <b>SAS link</b> that can only <b>read one image</b> and stops working in 30 minutes."},
+        {"on":["d-app","dl-at","d-tab"],"text":"Delivery zones are <b>entities</b> in Table storage. Looking one up by state and pincode reads exactly one entity, fast."},
+        {"on":["d-files"],"text":"The warehouse team gets an <b>Azure Files</b> share they can map as a drive, created in the portal."}
+      ]
+    </script>
+    <figcaption>M4 architecture. Green: your code. Blue: Azure. Amber: identity.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Namespace</td><td><strong>Hierarchical</strong> (Data Lake Gen2)</td><td>Flat blob storage</td><td>Real folders: renaming or securing a folder is one operation. Fabric, Databricks and Data Factory all expect it. It can only be switched on when the account is created.</td></tr>
+        <tr><td>Layout</td><td><code>bronze/&lt;source&gt;/&lt;dataset&gt;/year=/month=/</code></td><td>One folder of files</td><td>Bronze = raw, as received. Silver and gold (cleaned, business-ready) come in N1 and N2. Date partitions let tools skip months they don't need.</td></tr>
+        <tr><td>Redundancy</td><td><strong>LRS</strong></td><td>ZRS, GRS</td><td>Cheapest, and supports Archive. Production data would usually use ZRS or GRS.</td></tr>
+        <tr><td>Sharing</td><td><strong>User-delegation SAS</strong>, read-only, 30 minutes</td><td>A public container; an account-key SAS</td><td>A public container shares everything forever. A user-delegation SAS is signed with your Entra identity, not the all-powerful account key.</td></tr>
+        <tr><td>Delivery zones</td><td><strong>Table storage</strong></td><td>A SQL table; Cosmos DB</td><td>A simple key-value lookup with no joins. Table storage is the cheapest fit. Cosmos DB's Table API offers the same model with global scale (M5).</td></tr>
+        <tr><td>Azure Files</td><td><strong>Portal only</strong></td><td>Mount it with code</td><td>Mounting uses SMB on port 445, which many home and college networks block. Seeing it in the portal is enough for DP-900.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>shopnest-storage-locker/
+├── .env.example        ← copy to .env: account name, M1 folder; no keys
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── lifecycle.json      ← the tiering policy for Azure to run daily
+├── locker.py           ← everything that talks to Azure Storage
+├── upload.py           ← upload from the terminal
+└── app.py              ← the Streamlit app</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the storage account.</strong> In the portal, search for <b>Storage accounts</b> → <b>Create</b>:
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tab</th><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Basics</td><td>Resource group · Name</td><td><code>rg-rrdata-&lt;yourname&gt;</code> · <code>strrdata&lt;yourname&gt;</code> (lowercase letters and numbers only, unique worldwide)</td></tr>
+            <tr><td>Basics</td><td>Primary service</td><td><b>Azure Blob Storage or Azure Data Lake Storage Gen 2</b></td></tr>
+            <tr><td>Basics</td><td>Performance · Redundancy</td><td><b>Standard</b> · <b>Locally-redundant storage (LRS)</b></td></tr>
+            <tr><td>Advanced</td><td>Enable hierarchical namespace</td><td><b>On</b> (this makes it a Data Lake)</td></tr>
+            <tr><td>Advanced</td><td>Allow enabling anonymous access on individual containers</td><td><b>Off</b></td></tr>
+            <tr><td>Advanced</td><td>Default to Microsoft Entra authorization in the Azure portal</td><td><b>On</b></td></tr>
+            <tr><td>Advanced</td><td>Access tier</td><td><b>Hot</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      Leave everything else as it is, then <b>Review + create</b> → <b>Create</b>.
+    </li>
+
+    <li><strong>Give yourself the data roles.</strong> Owner of the subscription lets you manage the account, not read its data. In a terminal:
+      <pre data-shell="Terminal"><code class="lang-sh">az login
+ME=$(az ad signed-in-user show --query id -o tsv)
+SCOPE=$(az storage account show -n strrdata&lt;yourname&gt; -g rg-rrdata-&lt;yourname&gt; --query id -o tsv)
+az role assignment create --assignee-object-id $ME --assignee-principal-type User --role "Storage Blob Data Contributor" --scope $SCOPE
+az role assignment create --assignee-object-id $ME --assignee-principal-type User --role "Storage Table Data Contributor" --scope $SCOPE</code></pre>
+      <p>On Windows PowerShell, write <code>$ME = az ad signed-in-user show --query id -o tsv</code> (and the same for <code>$SCOPE</code>). Or use the portal: the account → <b>Access control (IAM)</b> → <b>Add role assignment</b>.</p>
+      <div class="you-should-see">two JSON blocks with <code>"roleDefinitionName"</code>. Role assignments can take a few minutes to start working.</div>
+    </li>
+
+    <li><strong>Create the project folder, virtual environment and files.</strong> Name the folder <code>shopnest-storage-locker</code> and put it next to your M1 folder (<code>shopnest-data-shapes</code>). Then add:
+      <pre data-file="requirements.txt"><code><!--code:mini-04-storage-locker/requirements.txt-->azure-storage-blob&gt;=12.20,&lt;13
+azure-storage-file-datalake&gt;=12.15,&lt;13
+azure-data-tables&gt;=12.5,&lt;13
+azure-identity&gt;=1.19,&lt;2
+python-dotenv&gt;=1.0,&lt;2
+streamlit&gt;=1.50,&lt;2<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:mini-04-storage-locker/.gitignore--># Secrets and settings - never commit
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:mini-04-storage-locker/.env.example--># Copy this file to .env and replace the placeholder values.
+# .env is listed in .gitignore - it never goes to GitHub.
+# There is NO key here: you sign in with Microsoft Entra ID (run `az login` first).
+
+# Portal -&gt; your storage account -&gt; Overview -&gt; the name at the top (no https://, no .blob...)
+AZURE_STORAGE_ACCOUNT=strrdata&lt;yourname&gt;
+
+# Where M1's export is (relative to this folder, or a full path)
+SOURCE_DIR=../shopnest-data-shapes/data/raw
+
+# Optional: a connection string overrides the account above.
+# Use it ONLY for the local Azurite emulator:  UseDevelopmentStorage=true
+AZURE_STORAGE_CONNECTION_STRING=<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">pip install -r requirements.txt</code></pre>
+      Copy <code>.env.example</code> to <code>.env</code> and put your account name in it.
+    </li>
+
+    <li><strong>Write <code>locker.py</code>.</strong>
+      <pre data-file="locker.py"><code class="lang-py"><!--code:mini-04-storage-locker/locker.py-->"""
+locker.py - everything that talks to ShopNest's Azure Storage account.
+
+What this file teaches (DP-900, "Non-relational data on Azure"):
+  1. Blob storage: containers, "folders", content types and metadata
+  2. A data-lake layout (bronze / silver / gold) with date partitions
+  3. Access tiers: Hot, Cool, Cold and Archive, and what each costs you
+  4. Sharing one file safely with a short-lived SAS link
+  5. Table storage: key-value entities, partition keys and row keys
+  6. Flat namespace vs hierarchical namespace (Data Lake Storage Gen2)
+"""
+
+import csv
+import io
+import json
+import os
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from azure.core.exceptions import HttpResponseError, ResourceExistsError, ResourceNotFoundError
+from azure.data.tables import TableServiceClient
+from azure.identity import DefaultAzureCredential
+from azure.storage.blob import (BlobSasPermissions, BlobServiceClient, ContentSettings,
+                                generate_blob_sas)
+from dotenv import load_dotenv
+
+load_dotenv()
+
+HERE = Path(__file__).parent
+LAKE = "lake"        # container for the data lake (bronze / silver / gold folders)
+IMAGES = "images"    # container for product photos
+ZONES_TABLE = "deliveryzones"
+
+CONTENT_TYPES = {".csv": "text/csv", ".json": "application/json", ".txt": "text/plain",
+                 ".svg": "image/svg+xml", ".parquet": "application/octet-stream"}
+
+
+# ---------------------------------------------------------------------------
+# 1. Settings and clients
+# ---------------------------------------------------------------------------
+def get_settings() -&gt; dict:
+    """Account name (normal use) or a connection string (the Azurite emulator)."""
+    conn_str = os.getenv("AZURE_STORAGE_CONNECTION_STRING", "").strip()
+    account = os.getenv("AZURE_STORAGE_ACCOUNT", "").strip()
+    if not conn_str and not account:
+        raise RuntimeError("Missing settings: AZURE_STORAGE_ACCOUNT. "
+                           "Copy .env.example to .env and fill in your storage account name.")
+    source = Path(os.getenv("SOURCE_DIR", "../shopnest-data-shapes/data/raw"))
+    if not source.is_absolute():
+        source = (HERE / source).resolve()
+    return {"account": account, "connection_string": conn_str, "source": source}
+
+
+def clients(settings: dict) -&gt; tuple[BlobServiceClient, TableServiceClient]:
+    """One client for blobs and one for tables, signed in with Entra ID.
+
+    Blobs and tables are different services in the same storage account,
+    each with its own address: &lt;account&gt;.blob... and &lt;account&gt;.table...
+    """
+    if settings["connection_string"]:  # e.g. Azurite: UseDevelopmentStorage=true
+        return (BlobServiceClient.from_connection_string(settings["connection_string"]),
+                TableServiceClient.from_connection_string(settings["connection_string"]))
+    credential = DefaultAzureCredential(exclude_interactive_browser_credential=True)
+    account = settings["account"]
+    return (BlobServiceClient(f"https://{account}.blob.core.windows.net", credential=credential),
+            TableServiceClient(f"https://{account}.table.core.windows.net", credential=credential))
+
+
+def ensure_containers(blobs: BlobServiceClient) -&gt; None:
+    """Create the two containers if they don't exist yet. Both are private."""
+    for name in (LAKE, IMAGES):
+        try:
+            blobs.create_container(name)
+        except ResourceExistsError:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# 2. Upload ShopNest's export into a data-lake layout
+# ---------------------------------------------------------------------------
+def monthly_order_files(orders_csv: Path) -&gt; dict[str, bytes]:
+    """Split M1's orders.csv into one CSV per month.
+
+    Folders named year=2026/month=03 are a convention that Spark, Fabric and
+    Data Factory understand: a query for March reads one folder, not the year.
+    """
+    with orders_csv.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        by_month: dict[str, list[dict]] = {}
+        for row in reader:
+            by_month.setdefault(row["order_date"][:7], []).append(row)
+        fields = reader.fieldnames
+    files = {}
+    for month, rows in sorted(by_month.items()):
+        out = io.StringIO()
+        writer = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        year, mm = month.split("-")
+        files[f"bronze/shopnest/orders/year={year}/month={mm}/orders_{month}.csv"] = out.getvalue().encode("utf-8")
+    return files
+
+
+def product_svg(product: dict) -&gt; bytes:
+    """A simple placeholder 'photo' per product (real photos work exactly the same way)."""
+    colours = {"Kitchen": "#f4a261", "Cleaning": "#2a9d8f", "Bedroom": "#8e7dbe", "Dining": "#e76f51", "Decor": "#457b9d"}
+    fill = colours.get(product["category"], "#999999")
+    name = product["name"].replace("&amp;", "and")
+    return (f'&lt;svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"&gt;'
+            f'&lt;rect width="320" height="200" rx="16" fill="{fill}"/&gt;'
+            f'&lt;text x="160" y="95" font-family="Arial" font-size="18" fill="white" text-anchor="middle"&gt;{name}&lt;/text&gt;'
+            f'&lt;text x="160" y="125" font-family="Arial" font-size="13" fill="white" text-anchor="middle"&gt;'
+            f'{product["product_id"]} · {product["category"]}&lt;/text&gt;&lt;/svg&gt;').encode("utf-8")
+
+
+def plan_uploads(source: Path) -&gt; list[tuple[str, str, bytes]]:
+    """Everything to upload, as (container, blob path, bytes)."""
+    if not (source / "orders.csv").exists():
+        raise FileNotFoundError(f"Can't find M1's export in {source}. Run 'python make_data.py' in your M1 "
+                                "folder, or set SOURCE_DIR in .env.")
+    plan = [(LAKE, path, data) for path, data in monthly_order_files(source / "orders.csv").items()]
+    plan.append((LAKE, "bronze/shopnest/products/products.json", (source / "products.json").read_bytes()))
+    for review in sorted((source / "reviews").glob("*.txt")):
+        plan.append((LAKE, f"bronze/shopnest/reviews/{review.name}", review.read_bytes()))
+    for product in json.loads((source / "products.json").read_text(encoding="utf-8")):
+        plan.append((IMAGES, f"products/{product['product_id']}.svg", product_svg(product)))
+    return plan
+
+
+def upload_all(blobs: BlobServiceClient, source: Path) -&gt; list[dict]:
+    """Upload the plan. overwrite=True makes it safe to run again.
+
+    One exception: a blob already moved to the Archive tier can't be
+    overwritten while it is offline, so we skip it and say so.
+    """
+    ensure_containers(blobs)
+    done = []
+    for container, path, data in plan_uploads(source):
+        suffix = Path(path).suffix
+        row = {"container": container, "blob": path, "size_kb": round(len(data) / 1024, 1), "result": "uploaded"}
+        try:
+            blobs.get_blob_client(container, path).upload_blob(
+                data, overwrite=True,
+                content_settings=ContentSettings(content_type=CONTENT_TYPES.get(suffix, "application/octet-stream")),
+                metadata={"source": "shopnest-export", "uploaded_by": "locker.py"},
+            )
+        except HttpResponseError as exc:
+            if exc.error_code != "BlobArchived":
+                raise
+            row["result"] = "skipped (archived)"
+        done.append(row)
+    return done
+
+
+def is_folder(blob) -&gt; bool:
+    """With a hierarchical namespace, folders are real and listings include them
+    as empty marker blobs. We skip those: they have no data and no tier."""
+    return (blob.get("metadata") or {}).get("hdi_isfolder") == "true"
+
+
+def list_blobs(blobs: BlobServiceClient, container: str, prefix: str = "") -&gt; list[dict]:
+    """Every file (not folder) under a prefix, with its size, tier and content type."""
+    rows = []
+    for b in blobs.get_container_client(container).list_blobs(name_starts_with=prefix, include=["metadata"]):
+        if is_folder(b):
+            continue
+        rows.append({"blob": b.name, "size_kb": round(b.size / 1024, 1), "tier": b.blob_tier or "(default)",
+                     "content_type": b.content_settings.content_type})
+    return rows
+
+
+def folder_tree(blobs: BlobServiceClient, container: str, prefix: str = "", depth: int = 0) -&gt; list[str]:
+    """Draw 'folders' by asking for one level at a time (delimiter='/')."""
+    lines = []
+    for item in blobs.get_container_client(container).walk_blobs(name_starts_with=prefix, delimiter="/",
+                                                                 include=["metadata"]):
+        if not item.name.endswith("/") and is_folder(item):
+            continue   # the folder itself also appears as a prefix ending in "/"
+        name = item.name[len(prefix):]
+        if name.endswith("/"):  # a "folder": really just a shared prefix
+            lines.append("    " * depth + "📁 " + name)
+            lines += folder_tree(blobs, container, item.name, depth + 1)
+        else:
+            lines.append("    " * depth + "📄 " + name)
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# 3. Access tiers: pay less for data you rarely read
+# ---------------------------------------------------------------------------
+def tier_plan(blob_name: str, today: datetime) -&gt; str:
+    """Our rule: this month and last = Hot; 2-5 months old = Cool; older = Archive."""
+    if "/month=" not in blob_name:
+        return "Hot"
+    year = int(blob_name.split("year=")[1][:4])
+    month = int(blob_name.split("month=")[1][:2])
+    age = (today.year - year) * 12 + (today.month - month)
+    return "Hot" if age &lt;= 1 else "Cool" if age &lt;= 5 else "Archive"
+
+
+def apply_tiering(blobs: BlobServiceClient, today: datetime) -&gt; list[dict]:
+    """Move each monthly order file to the tier our rule says. Returns what changed."""
+    changes = []
+    container = blobs.get_container_client(LAKE)
+    for b in container.list_blobs(name_starts_with="bronze/shopnest/orders/", include=["metadata"]):
+        if is_folder(b):
+            continue
+        target = tier_plan(b.name, today)
+        if (b.blob_tier or "Hot") != target:
+            container.get_blob_client(b.name).set_standard_blob_tier(target)
+            changes.append({"blob": b.name, "from": b.blob_tier or "Hot", "to": target})
+    return changes
+
+
+def try_read(blobs: BlobServiceClient, container: str, path: str) -&gt; str:
+    """Read the first line of a blob, or explain why we can't (Archive is offline)."""
+    try:
+        data = blobs.get_blob_client(container, path).download_blob().readall()
+        return "✅ " + data.decode("utf-8", errors="replace").splitlines()[0][:120]
+    except HttpResponseError as exc:
+        if exc.error_code == "BlobArchived":
+            return ("🧊 This blob is in the Archive tier, which is offline. To read it you must first "
+                    "rehydrate it to Hot or Cool, which can take hours.")
+        raise
+
+
+# ---------------------------------------------------------------------------
+# 4. Share one file for a short time (SAS)
+# ---------------------------------------------------------------------------
+def share_link(blobs: BlobServiceClient, settings: dict, container: str, path: str, minutes: int = 60) -&gt; str:
+    """A read-only link that stops working after `minutes`.
+
+    Signed in with Entra ID, we ask Azure for a *user delegation key* and sign
+    with that: no account key is ever needed. With the emulator we only have
+    the account key, so we sign with it instead.
+    """
+    start = datetime.now(timezone.utc) - timedelta(minutes=5)   # allow for clock differences
+    expiry = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    blob = blobs.get_blob_client(container, path)
+    common = dict(account_name=blob.account_name, container_name=container, blob_name=path,
+                  permission=BlobSasPermissions(read=True), start=start, expiry=expiry)
+    if settings["connection_string"]:
+        sas = generate_blob_sas(account_key=blobs.credential.account_key, **common)
+    else:
+        key = blobs.get_user_delegation_key(key_start_time=start, key_expiry_time=expiry)
+        sas = generate_blob_sas(user_delegation_key=key, **common)
+    return f"{blob.url}?{sas}"
+
+
+# ---------------------------------------------------------------------------
+# 5. Table storage: delivery zones as key-value entities
+# ---------------------------------------------------------------------------
+ZONES = [  # (state, pincode, city, delivery_days, cash_on_delivery)
+    ("UttarPradesh", "201301", "Noida", 1, True), ("UttarPradesh", "201310", "Greater Noida", 2, True),
+    ("UttarPradesh", "201001", "Ghaziabad", 2, True), ("UttarPradesh", "226001", "Lucknow", 3, True),
+    ("Delhi", "110001", "New Delhi", 1, True), ("Delhi", "110017", "Saket", 1, True),
+    ("Delhi", "110085", "Rohini", 2, True), ("Haryana", "122001", "Gurugram", 1, True),
+    ("Haryana", "121001", "Faridabad", 2, True), ("Maharashtra", "400001", "Mumbai", 3, True),
+    ("Maharashtra", "411001", "Pune", 3, True), ("Maharashtra", "440001", "Nagpur", 4, False),
+    ("Karnataka", "560001", "Bengaluru", 3, True), ("Karnataka", "570001", "Mysuru", 4, False),
+    ("Telangana", "500001", "Hyderabad", 3, True), ("TamilNadu", "600001", "Chennai", 4, True),
+    ("WestBengal", "700001", "Kolkata", 4, True), ("Rajasthan", "302001", "Jaipur", 3, True),
+    ("Rajasthan", "342001", "Jodhpur", 5, False), ("Kerala", "682001", "Kochi", 5, False),
+]
+
+
+def load_zones(tables: TableServiceClient) -&gt; int:
+    """Create the table and upsert every zone. PartitionKey + RowKey = the entity's address."""
+    table = tables.create_table_if_not_exists(ZONES_TABLE)
+    for state, pincode, city, days, cod in ZONES:
+        table.upsert_entity({"PartitionKey": state, "RowKey": pincode,
+                             "City": city, "DeliveryDays": days, "CashOnDelivery": cod})
+    return len(ZONES)
+
+
+def timed(fn):
+    t0 = time.perf_counter()
+    result = fn()
+    return result, round((time.perf_counter() - t0) * 1000, 1)
+
+
+def zone_point_lookup(tables: TableServiceClient, state: str, pincode: str):
+    """Fastest possible read: both keys known, exactly one entity."""
+    table = tables.get_table_client(ZONES_TABLE)
+    try:
+        return timed(lambda: dict(table.get_entity(partition_key=state, row_key=pincode)))
+    except ResourceNotFoundError:
+        return None, 0.0
+
+
+def zones_in_state(tables: TableServiceClient, state: str):
+    """A partition query: every entity in ONE partition, read from one place."""
+    table = tables.get_table_client(ZONES_TABLE)
+    return timed(lambda: [dict(e) for e in table.query_entities("PartitionKey eq @s", parameters={"s": state})])
+
+
+def zones_without_cod(tables: TableServiceClient):
+    """A filter on a normal property: every partition must be scanned."""
+    table = tables.get_table_client(ZONES_TABLE)
+    return timed(lambda: [dict(e) for e in table.query_entities("CashOnDelivery eq false")])
+
+
+# ---------------------------------------------------------------------------
+# 6. Flat vs hierarchical namespace: what does "rename a folder" cost?
+# ---------------------------------------------------------------------------
+def account_info(blobs: BlobServiceClient) -&gt; dict:
+    info = blobs.get_account_information()
+    return {"sku": info.get("sku_name"), "kind": info.get("account_kind"),
+            "hierarchical_namespace": info.get("is_hns_enabled", False)}
+
+
+def rename_folder(blobs: BlobServiceClient, settings: dict, old: str, new: str) -&gt; dict:
+    """Rename a 'folder' in the lake container, and count the operations it took.
+
+    With a hierarchical namespace (Data Lake Storage Gen2) folders are real:
+    one atomic rename, however many files are inside. Without it, a folder is
+    only a shared name prefix, so every blob must be copied and then deleted.
+    """
+    if not settings["connection_string"] and account_info(blobs)["hierarchical_namespace"]:
+        from azure.storage.filedatalake import DataLakeServiceClient
+        lake = DataLakeServiceClient(f"https://{settings['account']}.dfs.core.windows.net",
+                                     credential=DefaultAzureCredential(exclude_interactive_browser_credential=True))
+        directory = lake.get_file_system_client(LAKE).get_directory_client(old.rstrip("/"))
+        _, ms = timed(lambda: directory.rename_directory(f"{LAKE}/{new.rstrip('/')}"))
+        return {"namespace": "hierarchical", "operations": 1, "ms": ms}
+
+    container = blobs.get_container_client(LAKE)
+    names = [b.name for b in container.list_blobs(name_starts_with=old)]   # flat: no folder markers
+
+    def copy_then_delete():
+        for name in names:
+            source = container.get_blob_client(name)
+            target = container.get_blob_client(new + name[len(old):])
+            props = source.get_blob_properties()
+            target.upload_blob(source.download_blob().readall(), overwrite=True,
+                               content_settings=props.content_settings, metadata=props.metadata)
+            source.delete_blob()
+    _, ms = timed(copy_then_delete)
+    return {"namespace": "flat", "operations": 2 * len(names), "ms": ms}<!--/code--></code></pre>
+      <div class="callout tip"><span class="title">Practise offline with Azurite (optional)</span>Azurite is Microsoft's free storage emulator. Install it with Node.js (<code>npm install -g azurite</code>), run <code>azurite --silent --location .azurite</code>, and put <code>AZURE_STORAGE_CONNECTION_STRING=UseDevelopmentStorage=true</code> in <code>.env</code>. Everything except the Data Lake rename works the same. Add <code>.azurite/</code> to <code>.gitignore</code>, and empty the setting again before using Azure.</div>
+    </li>
+
+    <li><strong>Write <code>upload.py</code> and run it.</strong>
+      <pre data-file="upload.py"><code class="lang-py"><!--code:mini-04-storage-locker/upload.py-->"""
+upload.py - put ShopNest's export into the storage account, then show what's there.
+
+Run:  python upload.py
+Safe to run again: every upload overwrites the blob with the same name.
+"""
+
+from locker import IMAGES, LAKE, clients, folder_tree, get_settings, load_zones, upload_all
+
+settings = get_settings()
+blobs, tables = clients(settings)
+print(f"Reading ShopNest's export from {settings['source']}")
+
+done = upload_all(blobs, settings["source"])
+uploaded = [d for d in done if d["result"] == "uploaded"]
+lake_files = [d for d in uploaded if d["container"] == LAKE]
+image_files = [d for d in uploaded if d["container"] == IMAGES]
+skipped = [d["blob"] for d in done if d["result"] != "uploaded"]
+print(f"Uploaded {len(lake_files)} files to '{LAKE}' "
+      f"({sum(d['size_kb'] for d in lake_files):,.1f} KB) and {len(image_files)} images to '{IMAGES}'.")
+if skipped:
+    print(f"Skipped {len(skipped)} blobs already in the Archive tier (they can't be overwritten while offline).")
+
+print(f"\nContainer '{LAKE}':")
+print("\n".join(folder_tree(blobs, LAKE)))
+
+print(f"\nLoaded {load_zones(tables)} delivery zones into the table 'deliveryzones'.")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python upload.py</code></pre>
+      <div class="you-should-see"><code>Uploaded 25 files to 'lake' (3,477.8 KB) and 20 images to 'images'.</code>, then a folder tree with <code>month=01/</code> to <code>month=12/</code>, and <code>Loaded 20 delivery zones…</code>.</div>
+      <p>Open the account in the portal → <b>Storage browser</b> → <b>Blob containers</b> → <code>lake</code>, and click through the folders. Open an image in <code>images</code> and look at its <b>Content type</b> and <b>Metadata</b>.</p>
+    </li>
+
+    <li><strong>Write the app and run it.</strong>
+      <pre data-file="app.py"><code class="lang-py"><!--code:mini-04-storage-locker/app.py-->"""
+app.py - ShopNest Storage Locker: blobs, a data lake, tiers, SAS links and a key-value table.
+
+Run:  streamlit run app.py
+"""
+
+from datetime import datetime
+
+import streamlit as st
+
+import locker
+
+st.set_page_config(page_title="ShopNest Storage Locker", page_icon="🗄️", layout="wide")
+st.title("🗄️ ShopNest Storage Locker")
+st.caption("Mini project 4 · Azure Blob Storage, Data Lake Storage Gen2 and Table storage")
+
+try:
+    settings = locker.get_settings()
+    blobs, tables = locker.clients(settings)
+except Exception as exc:  # missing .env, no az login, ...
+    st.error(str(exc))
+    st.stop()
+
+where = "the Azurite emulator" if settings["connection_string"] else f"storage account **{settings['account']}**"
+st.info(f"Connected to {where}.")
+
+t1, t2, t3, t4, t5 = st.tabs(["1 · Upload and browse", "2 · Access tiers", "3 · Share a file",
+                              "4 · Delivery zones (Table)", "5 · Flat vs hierarchical"])
+
+# --- 1. Upload ---------------------------------------------------------------
+with t1:
+    st.markdown("Upload ShopNest's export (from M1) into a **data-lake layout**: one folder per month.")
+    if st.button("Upload ShopNest export", type="primary"):
+        try:
+            with st.spinner("Uploading..."):
+                done = locker.upload_all(blobs, settings["source"])
+            skipped = [d for d in done if d["result"] != "uploaded"]
+            st.success(f"Uploaded {len(done) - len(skipped)} files.")
+            if skipped:
+                st.warning(f"Skipped {len(skipped)} blobs that are in the Archive tier: "
+                           "an offline blob can't be overwritten until it is rehydrated.")
+        except FileNotFoundError as exc:
+            st.error(str(exc))
+    try:
+        tree = locker.folder_tree(blobs, locker.LAKE)
+    except Exception:
+        tree = []
+    if tree:
+        left, right = st.columns(2)
+        with left:
+            st.markdown(f"**Container `{locker.LAKE}`**")
+            st.code("\n".join(tree), language="text")
+        with right:
+            st.markdown("**Every blob, with its size and content type**")
+            st.dataframe(locker.list_blobs(blobs, locker.LAKE), width="stretch", hide_index=True)
+    else:
+        st.caption("Nothing uploaded yet.")
+
+# --- 2. Tiers ----------------------------------------------------------------
+with t2:
+    st.markdown("Our rule: this month and last stay **Hot**; 2 to 5 months old go **Cool**; "
+                "older go **Archive** (cheapest to keep, but offline).")
+    today = st.date_input("Pretend today is", datetime(2026, 12, 14))
+    today = datetime(today.year, today.month, today.day)
+    orders = locker.list_blobs(blobs, locker.LAKE, "bronze/shopnest/orders/") if tree else []
+    if orders:
+        plan = [{"blob": o["blob"].rsplit("/", 1)[-1], "now": o["tier"],
+                 "rule says": locker.tier_plan(o["blob"], today)} for o in orders]
+        st.dataframe(plan, width="stretch", hide_index=True)
+        if st.button("Apply the rule"):
+            try:
+                changes = locker.apply_tiering(blobs, today)
+                st.success(f"Changed the tier of {len(changes)} blobs.")
+                st.dataframe(changes, width="stretch", hide_index=True)
+            except Exception as exc:
+                st.error(f"Couldn't change tiers: {exc}")
+        pick = st.selectbox("Try to read a file", [o["blob"] for o in orders])
+        if st.button("Read first line"):
+            st.write(locker.try_read(blobs, locker.LAKE, pick))
+    else:
+        st.caption("Upload the export in tab 1 first.")
+
+# --- 3. SAS ------------------------------------------------------------------
+with t3:
+    st.markdown("The containers are **private**. To let a courier partner download one product "
+                "photo, create a link that can only **read** that one file and expires soon.")
+    images = [b["blob"] for b in locker.list_blobs(blobs, locker.IMAGES)] if tree else []
+    if images:
+        pick = st.selectbox("Product image", images)
+        minutes = st.slider("Link works for (minutes)", 5, 120, 30)
+        if st.button("Create share link"):
+            try:
+                url = locker.share_link(blobs, settings, locker.IMAGES, pick, minutes)
+                st.code(url, language="text")
+                st.caption("Anyone with this link can read the file until it expires, so share it carefully.")
+            except Exception as exc:
+                st.error(f"Couldn't create the link: {exc}")
+    else:
+        st.caption("Upload the export in tab 1 first.")
+
+# --- 4. Table storage ----------------------------------------------------------
+with t4:
+    st.markdown("Delivery zones are a perfect **key-value** job: look one up by its keys, "
+                "fast and cheap. **PartitionKey** = state, **RowKey** = pincode.")
+    if st.button("Load delivery zones"):
+        st.success(f"Upserted {locker.load_zones(tables)} zones.")
+    a, b, c = st.columns(3)
+    with a:
+        st.markdown("**Point lookup** (both keys)")
+        state = st.text_input("State (PartitionKey)", "UttarPradesh")
+        pin = st.text_input("Pincode (RowKey)", "201301")
+        if st.button("Look up"):
+            entity, ms = locker.zone_point_lookup(tables, state, pin)
+            st.write(entity or "No zone with those keys.")
+            st.caption(f"{ms} ms")
+    with b:
+        st.markdown("**Partition query** (one partition)")
+        state2 = st.selectbox("State", sorted({z[0] for z in locker.ZONES}))
+        if st.button("All zones in state"):
+            rows, ms = locker.zones_in_state(tables, state2)
+            st.dataframe(rows, width="stretch", hide_index=True)
+            st.caption(f"{len(rows)} entities · {ms} ms")
+    with c:
+        st.markdown("**Filter on a property** (scans every partition)")
+        if st.button("Zones without cash on delivery"):
+            rows, ms = locker.zones_without_cod(tables)
+            st.dataframe(rows, width="stretch", hide_index=True)
+            st.caption(f"{len(rows)} entities · {ms} ms")
+
+# --- 5. Namespace ------------------------------------------------------------
+with t5:
+    try:
+        info = locker.account_info(blobs)
+        st.write(info)
+    except Exception as exc:
+        st.caption(f"Couldn't read account information: {exc}")
+    st.markdown("Rename the **reviews** folder. With a flat namespace each file is copied, then deleted. "
+                "With a hierarchical namespace (Data Lake Gen2) it is **one** operation.")
+    old, new = "bronze/shopnest/reviews/", "bronze/shopnest/customer_reviews/"
+    current = [b["blob"] for b in locker.list_blobs(blobs, locker.LAKE, old)] if tree else []
+    if not current:
+        old, new = new, old
+        current = [b["blob"] for b in locker.list_blobs(blobs, locker.LAKE, old)] if tree else []
+    if current:
+        st.markdown(f"Next rename: `{old}` → `{new}` ({len(current)} files inside)")
+        if st.button("Rename the folder"):
+            result = locker.rename_folder(blobs, settings, old, new)
+            st.success(f"Renamed to `{new}`. {result['namespace'].capitalize()} namespace: "
+                       f"{result['operations']} operations, {result['ms']} ms.")
+    else:
+        st.caption("Upload the export in tab 1 first.")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">streamlit run app.py</code></pre>
+      <ul>
+        <li><b>2 · Access tiers</b>: leave <i>Pretend today is</i> at 14 December 2026 and select <b>Apply the rule</b>. <span class="muted">10 blobs change: January to June to Archive, July to October to Cool. Then read <code>month=01</code>: it is offline.</span></li>
+        <li><b>3 · Share a file</b>: create a link for <code>products/P001.svg</code> and open it in a private browser window. <span class="muted">The picture opens. Remove everything after <code>?</code> and it's refused.</span></li>
+        <li><b>4 · Delivery zones</b>: look up <code>UttarPradesh</code> / <code>201301</code> (Noida), list <code>Maharashtra</code> (3 zones), then find zones without cash on delivery (4).</li>
+        <li><b>5 · Flat vs hierarchical</b>: the account info shows <code>hierarchical_namespace: True</code>. Rename the reviews folder. <span class="muted">One operation. On Azurite (flat) the same rename takes 24: copy and delete for each of 12 files.</span></li>
+      </ul>
+    </li>
+
+    <li><strong>Let Azure do the tiering every day.</strong>
+      <pre data-file="lifecycle.json"><code><!--code:mini-04-storage-locker/lifecycle.json-->{
+  "rules": [
+    {
+      "enabled": true,
+      "name": "orders-cool-then-archive",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": {
+          "blobTypes": ["blockBlob"],
+          "prefixMatch": ["lake/bronze/shopnest/orders/"]
+        },
+        "actions": {
+          "baseBlob": {
+            "tierToCool": { "daysAfterModificationGreaterThan": 60 },
+            "tierToArchive": { "daysAfterModificationGreaterThan": 180 },
+            "delete": { "daysAfterModificationGreaterThan": 2555 }
+          }
+        }
+      }
+    }
+  ]
+}<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">az storage account management-policy create --account-name strrdata&lt;yourname&gt; --resource-group rg-rrdata-&lt;yourname&gt; --policy @lifecycle.json</code></pre>
+      <div class="you-should-see">the policy echoed back. In the portal: the account → <b>Lifecycle management</b> shows the rule. Azure runs policies about once a day, and counts days since each blob was last modified, so your new uploads won't move yet.</div>
+    </li>
+
+    <li><strong>Create a file share for the warehouse team</strong> (portal). The account → <b>File shares</b> → <b>+ File share</b>, name <code>warehouse</code>, tier <b>Transaction optimized</b>. Open it, <b>Upload</b> any small file, then select <b>Connect</b> and read the script for Windows or macOS. You don't need to run it.
+      <div class="you-should-see">a script that maps the share as a drive letter (Windows) or mounts it (macOS) over SMB, port 445. That's the difference from Blob storage: Files is for people and old apps that expect a folder on a drive; Blob is for programs using HTTPS.</div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">f"bronze/shopnest/orders/year={year}/month={mm}/orders_{month}.csv"</code></pre>
+      <div class="why"><p><strong>Partition folders.</strong> The <code>key=value</code> folder names are a convention Spark, Fabric and Data Factory understand. A query for March reads one folder instead of the whole year: less data read, faster, cheaper.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">walk_blobs(name_starts_with=prefix, delimiter="/")</code></pre>
+      <div class="why"><p><strong>"Folders" in blob storage.</strong> In a flat namespace a blob's name is just a long string with slashes in it. Listing with a <code>delimiter</code> groups names by the next <code>/</code>, which looks like folders. With a hierarchical namespace, folders are real objects, so the listing also returns an empty marker blob for each one (<code>hdi_isfolder</code>), which <code>is_folder()</code> skips.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">set_standard_blob_tier("Archive")</code></pre>
+      <div class="why"><p><strong>Tiers are per blob.</strong> The account's default tier applies to new uploads. Archive is offline: <code>try_read()</code> catches the <code>BlobArchived</code> error and explains it, and <code>upload_all()</code> skips archived blobs instead of failing, because an archived blob can't be overwritten either.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">key = blobs.get_user_delegation_key(start, expiry)
+generate_blob_sas(..., user_delegation_key=key,
+    permission=BlobSasPermissions(read=True))</code></pre>
+      <div class="why"><p><strong>A SAS is a signed URL.</strong> Anyone holding it can do exactly what it says (read), on exactly what it names (one blob), until it expires. Signing with a <em>user delegation key</em> ties it to your Entra identity and roles. Never sign with the account key in real work: that key can do anything to the whole account.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">table.get_entity(partition_key=state, row_key=pincode)
+table.query_entities("PartitionKey eq @s", ...)
+table.query_entities("CashOnDelivery eq false")</code></pre>
+      <div class="why"><p><strong>Keys decide speed.</strong> Both keys known: one entity, the fastest read. Partition key only: one partition. A filter on any other property: every partition is scanned. Choose the keys from the questions you'll ask most. Cosmos DB in M5 works the same way.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · M4 Storage Locker <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me build a beginner-friendly Azure Storage project. Explain each step.
+
+CONTEXT
+- My storage account (StorageV2, LRS, hierarchical namespace ON) is in .env as AZURE_STORAGE_ACCOUNT.
+  I ran `az login` and have Storage Blob Data Contributor and Storage Table Data Contributor on it.
+- Source data is ../shopnest-data-shapes/data/raw: orders.csv (order_date column, YYYY-MM-DD), products.json, reviews/*.txt.
+
+TECH STACK
+- Python 3.11+, azure-storage-blob, azure-storage-file-datalake, azure-data-tables, azure-identity
+  (DefaultAzureCredential), python-dotenv, Streamlit 1.50+
+
+FILES TO CREATE
+- locker.py: containers "lake" and "images" (private); upload orders split per month to
+  bronze/shopnest/orders/year=YYYY/month=MM/, plus products and reviews, with content types and metadata;
+  a simple SVG image per product; a folder tree with walk_blobs; a tier rule (≤1 month Hot, ≤5 Cool, older Archive)
+  and a function that applies it; a read that explains archived blobs; a user-delegation SAS (read-only, short expiry);
+  a deliveryzones table (PartitionKey=state, RowKey=pincode) with point lookup, partition query and property filter;
+  a folder rename that uses DataLakeDirectoryClient.rename_directory when the namespace is hierarchical
+- upload.py, app.py (5 tabs), lifecycle.json (Cool after 60 days, Archive after 180, prefix lake/bronze/shopnest/orders/)
+
+RULES
+- No account keys or connection strings for Azure. Containers stay private.
+- Skip hierarchical-namespace folder marker blobs (metadata hdi_isfolder=true) in listings.
+
+DEFINITION OF DONE
+1. python upload.py uploads 25 lake files and 20 images and prints the folder tree.
+2. A SAS link opens one image in a private browser window and stops working after it expires.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it make a container public, or put the account key in <code>.env</code> “to keep it simple”? Did it give the SAS write or list permission? Did it hard-code a long expiry like a year?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python upload.py</code></td><td>25 lake files, 20 images, 12 month folders, 20 zones</td></tr>
+        <tr><td>Run it again after applying tiers</td><td>“Skipped 6 blobs already in the Archive tier”</td></tr>
+        <tr><td>Tab 2: Apply the rule (14 Dec 2026)</td><td>10 changes: 6 to Archive, 4 to Cool; Nov and Dec stay Hot</td></tr>
+        <tr><td>Tab 2: read <code>month=01</code></td><td>🧊 offline message</td></tr>
+        <tr><td>SAS link, with and without the <code>?…</code> part</td><td>The image opens; then it's refused</td></tr>
+        <tr><td>Tab 4: point lookup UttarPradesh / 201301</td><td>Noida, 1 day, cash on delivery</td></tr>
+        <tr><td>Tab 4: no cash on delivery</td><td>4 zones: Nagpur, Mysuru, Jodhpur, Kochi</td></tr>
+        <tr><td>Tab 5 on Azure</td><td><code>hierarchical_namespace: True</code>, rename takes 1 operation</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary><code>AuthorizationPermissionMismatch</code> or <code>This request is not authorized to perform this operation</code></summary><p>You're missing a data-plane role, or it hasn't taken effect yet. Check step 2, wait five minutes, then restart the app.</p></details>
+  <details class="fix"><summary><code>Can't find M1's export</code></summary><p>Run <code>python make_data.py</code> in your M1 folder, or set <code>SOURCE_DIR</code> in <code>.env</code> to the full path of M1's <code>data/raw</code>.</p></details>
+  <details class="fix"><summary>Setting Archive fails with <code>BlobTierInadequateForContentLength</code> or a redundancy error</summary><p>Archive isn't available on zone-redundant accounts (ZRS, GZRS). Create the account with LRS, GRS or RA-GRS.</p></details>
+  <details class="fix"><summary>The SAS link says <code>AuthenticationFailed</code></summary><p>It expired, or your computer's clock is wrong. The code starts links 5 minutes in the past to allow for small differences. Create a new link.</p></details>
+  <details class="fix"><summary><code>DefaultAzureCredential failed to retrieve a token</code></summary><p>Run <code>az login</code> in the same terminal and restart.</p></details>
+  <details class="fix"><summary>Tab 5 still shows <code>hierarchical_namespace: False</code></summary><p>The account was created without it. It can't be switched on in place for a quick fix; create a new account with it on (step 1) and delete the old one.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>Which storage service would you use for files that people map as a network drive?</summary><p><strong>Azure Files</strong> (SMB or NFS file shares).</p></details>
+  <details class="check"><summary>What does enabling the hierarchical namespace add to Blob storage?</summary><p>Real directories (atomic rename and delete of folders) and POSIX-style access control lists on folders and files. That's Data Lake Storage Gen2.</p></details>
+  <details class="check"><summary>Logs must be kept for seven years but are almost never read. Which tier?</summary><p><strong>Archive</strong>: the cheapest to store, but reading needs rehydration, which can take hours.</p></details>
+  <details class="check"><summary>What two values identify an entity in Table storage?</summary><p>The <strong>PartitionKey</strong> and the <strong>RowKey</strong>. Together they are unique.</p></details>
+  <details class="check"><summary>How do you let a partner download one file for an hour without making the container public?</summary><p>A <strong>shared access signature (SAS)</strong> with read permission on that blob and a one-hour expiry, ideally a user-delegation SAS.</p></details>
+  <details class="check"><summary>Is Blob storage structured, semi-structured or unstructured data storage?</summary><p>It stores any of them as objects. It's most often used for unstructured data (images, video, documents) and for raw files in data lakes.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li><strong>Keep the storage account</strong>: N1 and N2 read from the <code>lake</code> container. At a few MB it costs a few rupees a month.</li>
+    <li>Delete the <code>warehouse</code> file share when you've seen it.</li>
+    <li>Archived blobs are charged for 180 days even if you delete them early. That's tiny here, but remember it at work.</li>
+    <li>If you're stopping here, delete the storage account (or the whole resource group, <a href="../setup/costs.html#cleanup">S4</a>).</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/mini-04-storage-locker/</code>, with “What I learned” in your own words.</li>
+    <li><strong>Screenshot</strong> the folder tree in tab 1 and save it as <code>docs/screenshot.png</code>. Don't include a SAS link in any screenshot.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>shopnest-storage-locker</code>. Check <code>.env</code> isn't committed.</li>
+    <li><strong>Topics</strong>: <code>azure-storage</code> <code>data-lake</code> <code>blob-storage</code> <code>table-storage</code> <code>python</code> <code>dp-900</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Built an Azure Data Lake Storage Gen2 landing zone for an e-commerce company's raw exports, partitioned by year and month, with lifecycle rules that move ageing data to Cool and Archive tiers. Replaced shared-drive links with short-lived, read-only user-delegation SAS links, and used Table storage for key-value delivery-zone lookups, all with keyless Entra ID access.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>“Renaming a folder of 12 files: 24 operations in plain blob storage, 1 in a data lake. That one demo made the hierarchical namespace click for me. This week I built ShopNest's storage locker: date-partitioned lake folders, automatic Hot → Cool → Archive tiering, and share links that expire in 30 minutes. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #Azure #DP900”</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>Parquet in the lake</h4><p>Upload M1's <code>orders.parquet</code> to <code>bronze/shopnest/orders_parquet/</code> and compare its size with the 12 CSVs.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Soft delete</h4><p>Turn on blob soft delete (7 days) in <b>Data protection</b>, delete a review, and restore it.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Folder permissions</h4><p>Use Data Lake ACLs to give a second account read access to <code>bronze/shopnest/products</code> only. RBAC is for the whole account or container; ACLs are per folder.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Rehydrate a blob</h4><p>Set an archived month back to Hot with standard priority, and note how long it takes before you can read it.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Event-driven uploads</h4><p>Use Event Grid to send a message each time a blob lands in <code>bronze/</code>. N1's pipeline will react to events like this.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Private endpoint</h4><p>Turn off public network access and reach the account through a private endpoint from a VM. Count what it costs first.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong><a href="mini-05-cosmos-jobs.html">M5 · Job Board on Cosmos DB</a></strong>: when key-value isn't enough and every record has different fields, you need a document database. RR Skillverse Careers stores jobs and profiles as JSON in Azure Cosmos DB.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

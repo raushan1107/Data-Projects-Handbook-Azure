@@ -1,0 +1,6 @@
+azure-storage-blob>=12.20,<13
+azure-storage-file-datalake>=12.15,<13
+azure-data-tables>=12.5,<13
+azure-identity>=1.19,<2
+python-dotenv>=1.0,<2
+streamlit>=1.50,<2

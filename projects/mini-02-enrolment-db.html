@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M2 · Enrolment Database · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Normalise a messy spreadsheet into a relational database with keys, constraints, views, indexes and transactions, and query it with SQL. DP-900 relational concepts with SQLite, Python and Streamlit.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="mini-02">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Mini project · M2</p>
+  <h1>Enrolment Database</h1>
+  <p class="lead">BrightPath Institute has tracked every enrolment in one wide spreadsheet for six years, and it no longer agrees with itself. You will design a relational database for it, load the spreadsheet in, let the database reject bad data on its own, and answer the admissions team's questions in SQL. It runs on your laptop with SQLite, and M3 moves it to Azure.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>2 hours</span></div>
+    <div><b>Level</b><span>Beginner</span></div>
+    <div><b>Azure cost</b><span>₹0 (runs locally)</span></div>
+    <div><b>Industry</b><span>Education</span></div>
+    <div><b>Role</b><span>Database administrator</span></div>
+    <div><b>DP-900</b><span>Relational concepts · SQL</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Neha, Head of Admissions, BrightPath Institute</span>
+    "Our enrolment sheet is a mess. Last month we quoted a student ₹17,500 for Data Analytics because someone typed the fee wrongly on one row, and we had to honour it. One student is in there twice. When Aarav moved to Greater Noida, half his rows still say Noida. I can't even add our new Power BI course until somebody enrols in it, because the sheet only has rows for enrolments. Please give us something that just… can't go wrong like this."
+  </div>
+  <p><strong>Raushan's note:</strong> "Every problem Neha lists has the same cause: the same fact is typed in many places. Today you're the database administrator. Put each fact in exactly one place, and make the database itself refuse anything that breaks the rules, so it doesn't depend on people being careful. Use SQLite on your laptop first: it's free and real SQL. Next project we move it to Azure SQL with almost no changes."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>A <strong>normaliser</strong> that splits the 15-column spreadsheet into five related tables, and reports every inconsistency it finds</li>
+        <li>A <strong>schema</strong> with primary keys, foreign keys, <code>UNIQUE</code>, <code>CHECK</code> and <code>NOT NULL</code> constraints</li>
+        <li>Two <strong>views</strong> (batch fill, fees due) and two <strong>indexes</strong></li>
+        <li>Nine named <strong>SQL questions</strong>: joins, <code>GROUP BY</code>, <code>HAVING</code>, <code>LEFT JOIN</code>, subqueries</li>
+        <li>A <strong>read-only query box</strong> that shows the query plan, so you can see when an index is used</li>
+        <li>Live demos of <strong>constraints</strong> rejecting bad data and a <strong>transaction</strong> rolling back</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I replaced a training institute's enrolment spreadsheet with a normalised relational database. The spreadsheet had update anomalies: one course had two fees and one student had two cities, because facts were repeated on every row. I split it into five tables, used foreign keys and check constraints so the database rejects invalid data itself, added views for the reports the team runs every day and indexes on the join columns, and wrapped related changes in transactions so they are all-or-nothing."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <p>This project covers the first half of the DP-900 relational skill area. If these terms are new, read the Microsoft Learn module first (about 40 minutes), then come back.</p>
+  <div class="learn-links">
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-relational-data-offerings/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore fundamental relational data concepts</a>
+    <a class="ms" href="https://www.sqlite.org/lang.html" target="_blank" rel="noopener"><b>SQLite docs</b>The SQL that SQLite understands</a>
+    <a class="ms" href="https://docs.python.org/3/library/sqlite3.html" target="_blank" rel="noopener"><b>Python docs</b>sqlite3: the database driver built into Python</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: M2 build-along</a>
+  </div>
+
+  <h3>The five ideas this project is built on</h3>
+  <div class="grid">
+    <div class="card"><h4>1 · Tables, keys and relationships</h4><p>Each table describes one kind of thing. A <strong>primary key</strong> identifies each row uniquely. A <strong>foreign key</strong> is a column that points at another table's primary key, which is how tables relate (one course has many batches).</p></div>
+    <div class="card"><h4>2 · Normalisation</h4><p>Organising tables so each fact is stored once. It removes <strong>update anomalies</strong>: if a fee is stored on every enrolment row, changing it means changing every row, and missing one makes the data contradict itself.</p></div>
+    <div class="card"><h4>3 · Kinds of SQL</h4><p><strong>DDL</strong> (Data Definition Language) defines structure: <code>CREATE</code>, <code>ALTER</code>, <code>DROP</code>. <strong>DML</strong> (Data Manipulation Language) changes rows: <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>. <strong>DQL</strong> (Data Query Language) reads: <code>SELECT</code>. <strong>DCL</strong> (Data Control Language) controls access: <code>GRANT</code>, <code>REVOKE</code>, in M3.</p></div>
+    <div class="card"><h4>4 · Database objects</h4><p>A <strong>view</strong> is a saved query you use like a table. An <strong>index</strong> lets the database find rows without reading them all, at the cost of extra storage and slower writes. A <strong>stored procedure</strong> is saved code that runs inside the database (in M3, because SQLite doesn't have them).</p></div>
+    <div class="card"><h4>5 · Transactions and ACID</h4><p>A transaction groups changes so they succeed or fail together. <strong>A</strong>tomic (all or nothing), <strong>C</strong>onsistent (rules always hold), <strong>I</strong>solated (concurrent work doesn't interfere), <strong>D</strong>urable (committed means saved). This is what makes relational databases right for transactional workloads.</p></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>SQLite</strong></td><td>The relational database</td><td>A complete SQL database in a single file, built into Python. Nothing to install, no server, no cost. It's the most widely deployed database in the world (it's inside every phone).</td></tr>
+        <tr><td><strong>SQL</strong></td><td>The schema, the data changes and every question</td><td>The standard language of relational databases. What you write here moves to Azure SQL in M3 with small changes.</td></tr>
+        <tr><td><strong>Python <code>sqlite3</code> + <code>csv</code></strong></td><td>Reads the spreadsheet, normalises it, runs SQL</td><td>Both are in Python's standard library, so there's nothing extra to learn. No ORM, so you see every SQL statement.</td></tr>
+        <tr><td><strong>Streamlit</strong></td><td>The explorer web page</td><td>Tables, tabs and a query box in pure Python</td></tr>
+        <tr><td><strong>VS Code SQLite Viewer</strong></td><td>Look inside <code>brightpath.db</code></td><td>See your tables without writing code (installed in <a href="../setup/tools.html">S2</a>)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>You finished <a href="mini-01-data-shapes.html">M1</a>, or you're comfortable creating a virtual environment and running a Streamlit app.</li>
+    <li>Python, Git and VS Code are installed, with the <strong>SQLite Viewer</strong> extension. If not, follow <a href="../setup/tools.html">S2</a>.</li>
+    <li>No Azure needed for this project.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <p>Press <b>Play</b> to follow the spreadsheet as it becomes a database, then answers a question.</p>
+
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow BrightPath's spreadsheet into the database and out again as answers.">
+    <svg viewBox="0 0 920 390" role="img" aria-label="Architecture: the flat CSV is normalised by db.py into brightpath.db using schema.sql and seed.sql; app.py queries it through a read-only connection">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+
+      <rect class="zone" x="10" y="20" width="900" height="355" rx="14"/><text class="zone-label" x="26" y="42">Your laptop · no cloud needed</text>
+
+      <g class="node" id="b-csv"><rect x="30" y="70" width="170" height="70" rx="12"/><text x="115" y="100" text-anchor="middle">📊 enrolments_flat.csv</text><text class="sub" x="115" y="120" text-anchor="middle">40 rows × 15 columns</text></g>
+      <g class="node local" id="b-norm"><rect x="250" y="70" width="170" height="70" rx="12"/><text x="335" y="100" text-anchor="middle">🧹 db.py normalise()</text><text class="sub" x="335" y="120" text-anchor="middle">split · clean · report</text></g>
+      <g class="node local" id="b-schema"><rect x="250" y="190" width="170" height="55" rx="10"/><text x="335" y="214" text-anchor="middle">📐 sql/schema.sql</text><text class="sub" x="335" y="232" text-anchor="middle">DDL: tables · views · indexes</text></g>
+      <g class="node local" id="b-seed"><rect x="250" y="265" width="170" height="55" rx="10"/><text x="335" y="289" text-anchor="middle">🌱 sql/seed.sql</text><text class="sub" x="335" y="307" text-anchor="middle">DML: facts not in the sheet</text></g>
+
+      <g class="node" id="b-db"><rect x="480" y="120" width="180" height="150" rx="12"/><text x="570" y="150" text-anchor="middle">🗃️ brightpath.db</text><text class="sub" x="570" y="175" text-anchor="middle">students · courses</text><text class="sub" x="570" y="193" text-anchor="middle">trainers · batches</text><text class="sub" x="570" y="211" text-anchor="middle">enrolments</text><text class="sub" x="570" y="235" text-anchor="middle">+ 2 views · 2 indexes</text><text class="sub" x="570" y="253" text-anchor="middle">rules enforced inside</text></g>
+
+      <g class="node local" id="b-q"><rect x="720" y="250" width="170" height="55" rx="10"/><text x="805" y="274" text-anchor="middle">❓ sql/queries.sql</text><text class="sub" x="805" y="292" text-anchor="middle">9 named questions</text></g>
+      <g class="node local" id="b-app"><rect x="720" y="120" width="170" height="80" rx="12"/><text x="805" y="152" text-anchor="middle">🖥️ app.py</text><text class="sub" x="805" y="172" text-anchor="middle">Streamlit · localhost:8501</text></g>
+
+      <path class="link" id="bl-cn" d="M200,105 L250,105"/>
+      <path class="link" id="bl-sd" d="M420,215 L480,200"/>
+      <path class="link" id="bl-nd" d="M420,105 C450,105 450,150 480,155"/>
+      <path class="link" id="bl-ed" d="M420,292 C450,292 450,250 480,245"/>
+      <path class="link" id="bl-ro" d="M720,170 L660,170"/>
+      <path class="link" id="bl-rw" d="M660,215 L720,185"/>
+      <path class="link" id="bl-qa" d="M805,250 L805,200"/>
+      <text class="label" x="690" y="160" text-anchor="middle">read-only</text>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["b-csv","bl-cn","b-norm"],"text":"<b>normalise()</b> reads the flat spreadsheet and splits each row into the things it describes: a student, a course, a trainer, a batch and an enrolment. It cleans emails and reports every contradiction it finds."},
+        {"on":["b-schema","bl-sd","b-db"],"text":"<b>schema.sql</b> (DDL) creates the five tables with their keys and rules, plus two views and two indexes. The rules live <i>in the database</i>, so every program that uses it gets them for free."},
+        {"on":["b-norm","bl-nd","b-db"],"text":"The cleaned rows are inserted in <b>one transaction</b>: if any row breaks a rule, nothing is saved and you start again from a clean state."},
+        {"on":["b-seed","bl-ed","b-db"],"text":"<b>seed.sql</b> (DML) adds facts the spreadsheet could never hold: a course with no batch yet, and a batch with no students yet."},
+        {"on":["b-q","bl-qa","b-app"],"text":"<b>app.py</b> lists the named questions from <b>queries.sql</b>, and lets you edit them or write your own."},
+        {"on":["b-app","bl-ro","b-db"],"text":"Your queries run on a <b>read-only</b> connection, so the query box can't change or delete data, whatever you type."},
+        {"on":["b-app","bl-rw","b-db"],"text":"Only tab 4 opens a read-write connection, to show constraints rejecting bad inserts and a transaction rolling back."}
+      ]
+    </script>
+    <figcaption>M2 architecture. Green outline: your code and SQL. Grey: data.</figcaption>
+  </figure>
+
+  <h3>The data model</h3>
+  <p>Five tables, one fact in one place. The arrows show one-to-many relationships: one course has many batches; one batch has many enrolments.</p>
+  <pre data-shell="Entity–relationship view" data-nocopy><code>students  (🔑 student_id)    1 ──&lt; many   enrolments (🔑 enrolment_id, 🔗 student_id, 🔗 batch_code)
+batches   (🔑 batch_code)    1 ──&lt; many   enrolments
+courses   (🔑 course_code)   1 ──&lt; many   batches    (🔗 course_code, 🔗 trainer_id)
+trainers  (🔑 trainer_id)    1 ──&lt; many   batches
+
+🔑 primary key   🔗 foreign key</code></pre>
+  <p>Students and batches have a <strong>many-to-many</strong> relationship (a student can join many batches; a batch has many students). Relational databases model that with a table in the middle, here <code>enrolments</code>, that holds a foreign key to each side.</p>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Database</td><td><strong>SQLite</strong> on your laptop</td><td>Azure SQL Database now; PostgreSQL or MySQL locally</td><td>Learn relational design without accounts, servers or costs. SQLite speaks standard SQL, so the design moves to Azure SQL in M3 almost unchanged. Installing a database server is a lesson of its own.</td></tr>
+        <tr><td>Student key</td><td><strong>Surrogate key</strong> (<code>student_id</code> number) + <code>UNIQUE</code> email</td><td>Email as the primary key</td><td>Emails change. If email were the key, every enrolment pointing at it would need updating too. A meaningless number never needs to change, and <code>UNIQUE</code> still stops duplicates.</td></tr>
+        <tr><td>Course key</td><td><strong>Natural key</strong> (<code>course_code</code>)</td><td>A surrogate number</td><td>BrightPath already uses codes like <code>DA-201</code> on certificates, and they never change. A natural key that is stable and short is fine.</td></tr>
+        <tr><td>Where the fee lives</td><td><strong>Only in <code>courses</code></strong></td><td>Also on each enrolment</td><td>One fact, one place: that is what fixes Neha's ₹17,500 problem. In a real system you might <em>also</em> store the fee agreed at enrolment, because prices change and history must not. That is a deliberate, documented exception, not an accident.</td></tr>
+        <tr><td>Contradictions in the sheet</td><td><strong>Keep the most common / latest value, and report it</strong></td><td>Stop with an error; silently pick one</td><td>The load always finishes, and every decision is listed so a human (Neha) can confirm it. Hiding data-quality fixes is how trust in data is lost.</td></tr>
+        <tr><td>Where to normalise</td><td><strong>In Python</strong>, then insert</td><td>Load the raw sheet into a staging table and normalise with SQL</td><td>Python makes each rule easy to read for a first project. Loading raw data first and transforming it inside the database (ELT) is how pipelines do it at scale, in N1.</td></tr>
+        <tr><td>Protecting the query box</td><td><strong>Read-only connection</strong> (<code>mode=ro</code>)</td><td>Block words like <code>DELETE</code></td><td>Word filters are easy to get around. Asking the database to refuse writes is reliable. In Azure SQL you would use a user that only has <code>SELECT</code> permission (M3).</td></tr>
+        <tr><td>How the code talks to the database</td><td><strong>Plain SQL with placeholders</strong></td><td>An ORM such as SQLAlchemy</td><td>DP-900 is about SQL, so you should see every statement. ORMs are useful in larger apps, but they hide the SQL you are trying to learn.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <p>The finished project looks like this:</p>
+  <pre data-file="Project structure" data-nocopy><code>brightpath-enrolment-db/
+├── .gitignore              ← includes *.db: the database is built, not committed
+├── AGENTS.md               ← notes for AI coding assistants
+├── README.md               ← your project's front page on GitHub
+├── requirements.txt        ← just Streamlit; sqlite3 and csv are built in
+├── data/
+│   └── enrolments_flat.csv ← the spreadsheet admissions keeps today
+├── sql/
+│   ├── schema.sql          ← DDL: tables, keys, rules, views, indexes
+│   ├── seed.sql            ← DML: facts the spreadsheet can't hold
+│   └── queries.sql         ← DQL: the questions admissions asks
+├── db.py                   ← normalise, build, query, demos
+├── build_db.py             ← builds brightpath.db from the terminal
+└── app.py                  ← the Streamlit explorer</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the project folder, open it in VS Code, and create a virtual environment.</strong> Name the folder <code>brightpath-enrolment-db</code>. Then, in the VS Code terminal:
+      <div class="tabs" data-remember>
+        <div class="tab-bar"><button data-tab="win">Windows</button><button data-tab="mac">macOS</button></div>
+        <div class="tab-panel" data-tab="win">
+          <pre data-shell="Terminal (Windows PowerShell)"><code class="lang-sh">python -m venv .venv
+.venv\Scripts\Activate.ps1</code></pre>
+        </div>
+        <div class="tab-panel" data-tab="mac">
+          <pre data-shell="Terminal (macOS)"><code class="lang-sh">python3 -m venv .venv
+source .venv/bin/activate</code></pre>
+        </div>
+      </div>
+      <div class="you-should-see"><code>(.venv)</code> at the start of the prompt. (Stuck? M1 step 2 has the details.)</div>
+    </li>
+
+    <li><strong>Install the one library you need.</strong> Create <code>requirements.txt</code>:
+      <pre data-file="requirements.txt"><code><!--code:mini-02-enrolment-db/requirements.txt-->streamlit&gt;=1.50,&lt;2<!--/code--></code></pre>
+      <pre data-shell="Terminal (with .venv active)"><code class="lang-sh">pip install -r requirements.txt</code></pre>
+      <p class="muted">No database to install: SQLite is part of Python. Streamlit brings pandas with it, which the app uses to display tables.</p>
+    </li>
+
+    <li><strong>Create <code>.gitignore</code>.</strong> Note <code>*.db</code>: the database file is <em>built</em> from the CSV and the SQL files, so you commit those, not the result.
+      <pre data-file=".gitignore"><code><!--code:mini-02-enrolment-db/.gitignore--># Secrets - never commit (none in M2 yet, but build the habit)
+.env
+
+# The database is BUILT from data/ and sql/ - anyone can recreate it with: python build_db.py
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Add the spreadsheet.</strong> Create a folder <code>data</code> and, inside it, <code>enrolments_flat.csv</code>. This is BrightPath's (fictional) export, mistakes included.
+      <details><summary>Show the full <code>data/enrolments_flat.csv</code> (copy it)</summary>
+        <pre data-file="data/enrolments_flat.csv"><code><!--code:mini-02-enrolment-db/data/enrolments_flat.csv-->enrolment_ref,student_name,student_email,student_city,course_code,course_name,course_fee_inr,course_weeks,batch_code,batch_start,batch_mode,trainer_name,enrolled_on,amount_paid_inr,status
+BP-1001,Aditya Rao,aditya.rao@example.com,Ghaziabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-01,4500,Active
+BP-1002,Reyansh Khanna,reyansh.khanna@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-02,4500,Active
+BP-1003,Riya Kapoor,  Riya.Kapoor@Example.com ,Delhi,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-04,4000,Active
+BP-1004,Yash Patel,yash.patel@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-05,9000,Active
+BP-1005,Ira Saxena,ira.saxena@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-06,4500,Active
+BP-1006,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-07,9000,Active
+BP-1007,Navya Pillai,navya.pillai@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-08,9000,Active
+BP-1008,Arjun Bhatia,arjun.bhatia@example.com,Noida,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-10,4250,Active
+BP-1009,Aditya Rao,aditya.rao@example.com,Ghaziabad,DA-201,Data Analytics with Excel and Power BI,18000,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-10,18000,Active
+BP-1010,Saanvi Reddy,saanvi.reddy@example.com,Faridabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-11,9000,Active
+BP-1011,Meher Kaur,meher.kaur@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-11,9000,Active
+BP-1012,Arjun Bhatia,arjun.bhatia@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-13,9000,Active
+BP-1013,Kiara Das,kiara.das@example.com,Noida,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-14,8500,Active
+BP-1014,Dev Choudhary,dev.choudhary@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-14,4500,Active
+BP-1015,Zara Qureshi,zara.qureshi@example.com,Delhi,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-14,7000,Active
+BP-1016,Aarav Sharma,aarav.sharma@example.com,Noida,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-15,0,Active
+BP-1017,Vivaan Gupta,vivaan.gupta@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-15,9000,Active
+BP-1018,Rohan Mehta,rohan.mehta@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-15,4500,Active
+BP-1019,Riya Kapoor,riya.kapoor@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-16,0,Active
+BP-1020,Diya Menon,diya.menon@example.com,Noida,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-17,8000,Active
+BP-1021,Kabir Singh,kabir.singh@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-18,9000,Active
+BP-1022,Tara Banerjee,tara.banerjee@example.com,Gurugram,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-18,8500,Active
+BP-1023,Arjun Bhatia,arjun.bhatia@example.com,Noida,DA-201,Data Analytics with Excel and Power BI,17500,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-19,18000,Active
+BP-1024,Kiara Das,kiara.das@example.com,Noida,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-19,7000,Active
+BP-1025,Kabir Singh,kabir.singh@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-20,4500,Active
+BP-1026,Ananya Iyer,ananya.iyer@example.com,Noida,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-20,8500,Active
+BP-1027,Ananya Iyer,ananya.iyer@example.com,Noida,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-20,32000,Active
+BP-1028,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-20,32000,Active
+BP-1029,Ira Saxena,ira.saxena@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-20,0,Active
+BP-1030,Vivaan Gupta,vivaan.gupta@example.com,Delhi,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-22,7000,Active
+BP-1031,Myra Joshi,myra.joshi@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-22,9000,Active
+BP-1032,Saanvi Reddy,saanvi.reddy@example.com,Faridabad,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-23,8000,Active
+BP-1033,Dev Choudhary,dev.choudhary@example.com,Noida,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-24,8000,Active
+BP-1034,Aarav Sharma,aarav.sharma@example.com,Greater Noida,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-25,16000,Active
+BP-1035,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-25,4250,Active
+BP-1036,Meher Kaur,meher.kaur@example.com,Gurugram,DA-201,Data Analytics with Excel and Power BI,18000,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-25,0,Active
+BP-1037,Riya Kapoor,riya.kapoor@example.com,Delhi,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-26,32000,Active
+BP-1038,Neel Agarwal,neel.agarwal@example.com,Faridabad,DA-201,Data Analytics with Excel and Power BI,18000,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-26,0,Active
+BP-1039,Diya Menon,diya.menon@example.com,Noida,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-27,7000,Active
+BP-1040,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-07,9000,Active<!--/code--></code></pre>
+      </details>
+    </li>
+
+    <li><strong>Be the detective before you write any code.</strong> Open the CSV in VS Code (Rainbow CSV helps) and look for problems a database should prevent. Try for five minutes before opening the hint.
+      <details><summary>Hint: what to look for</summary>
+        <ul>
+          <li>Search for <code>DA-201</code>: is the fee the same on every row?</li>
+          <li>Search for <code>Aarav</code>: does he always live in the same city?</li>
+          <li>Look at row <code>BP-1003</code>: is the email typed like the others?</li>
+          <li>Compare <code>BP-1006</code> and <code>BP-1040</code>.</li>
+          <li>How many times is the text <code>Data Analytics with Excel and Power BI</code> typed? Each copy is a chance for a typo.</li>
+        </ul>
+      </details>
+      <div class="you-should-see">at least four problems. The code will find the same four, which is a good way to check yourself.</div>
+    </li>
+
+    <li><strong>Define the structure: <code>sql/schema.sql</code>.</strong> Create a folder <code>sql</code> and, inside it, the schema. Read the comments: each rule is a decision.
+      <pre data-file="sql/schema.sql"><code class="lang-sql"><!--code:mini-02-enrolment-db/sql/schema.sql-->-- schema.sql - BrightPath's enrolment database (DDL: Data Definition Language)
+-- One fact in one place: each table describes ONE kind of thing.
+-- Written for SQLite. M3 moves it to Azure SQL Database (T-SQL), and the
+-- differences are small: that is the point of learning standard SQL.
+
+PRAGMA foreign_keys = ON;   -- SQLite only enforces FOREIGN KEY rules when this is on
+
+DROP VIEW IF EXISTS v_fee_due;
+DROP VIEW IF EXISTS v_batch_fill;
+DROP TABLE IF EXISTS enrolments;
+DROP TABLE IF EXISTS batches;
+DROP TABLE IF EXISTS trainers;
+DROP TABLE IF EXISTS courses;
+DROP TABLE IF EXISTS students;
+
+-- A person who studies at BrightPath. Email is the natural key, so it must be unique.
+CREATE TABLE students (
+    student_id   INTEGER PRIMARY KEY,            -- surrogate key: a number the database assigns
+    full_name    TEXT    NOT NULL,
+    email        TEXT    NOT NULL UNIQUE,        -- no two students share an email
+    city         TEXT
+);
+
+-- What BrightPath sells. The fee lives HERE, once, not on every enrolment row.
+CREATE TABLE courses (
+    course_code     TEXT    PRIMARY KEY,         -- natural key: BrightPath already uses these codes
+    course_name     TEXT    NOT NULL,
+    duration_weeks  INTEGER NOT NULL CHECK (duration_weeks &gt; 0),
+    fee_inr         INTEGER NOT NULL CHECK (fee_inr &gt;= 0)
+);
+
+CREATE TABLE trainers (
+    trainer_id   INTEGER PRIMARY KEY,
+    full_name    TEXT    NOT NULL UNIQUE
+);
+
+-- One run of a course: a start date, a mode and a trainer.
+CREATE TABLE batches (
+    batch_code   TEXT    PRIMARY KEY,
+    course_code  TEXT    NOT NULL REFERENCES courses (course_code),
+    trainer_id   INTEGER NOT NULL REFERENCES trainers (trainer_id),
+    start_date   TEXT    NOT NULL,               -- ISO 8601 text (YYYY-MM-DD); SQLite has no DATE type
+    mode         TEXT    NOT NULL CHECK (mode IN ('Online', 'Classroom', 'Hybrid'))
+);
+
+-- The link between a student and a batch: a many-to-many relationship.
+CREATE TABLE enrolments (
+    enrolment_id     INTEGER PRIMARY KEY,
+    student_id       INTEGER NOT NULL REFERENCES students (student_id),
+    batch_code       TEXT    NOT NULL REFERENCES batches (batch_code),
+    enrolled_on      TEXT    NOT NULL,
+    amount_paid_inr  INTEGER NOT NULL DEFAULT 0 CHECK (amount_paid_inr &gt;= 0),
+    status           TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Completed', 'Dropped')),
+    UNIQUE (student_id, batch_code)              -- the same student can't join the same batch twice
+);
+
+-- Indexes: like the index at the back of a book. They make lookups by these
+-- columns fast, at the cost of a little extra storage and slower writes.
+CREATE INDEX ix_enrolments_batch ON enrolments (batch_code);
+CREATE INDEX ix_batches_course   ON batches (course_code);
+
+-- Views: saved queries that behave like read-only tables.
+-- How full is each batch?
+CREATE VIEW v_batch_fill AS
+SELECT b.batch_code,
+       c.course_name,
+       b.start_date,
+       b.mode,
+       t.full_name            AS trainer,
+       COUNT(e.enrolment_id)  AS students
+FROM batches b
+JOIN courses  c ON c.course_code = b.course_code
+JOIN trainers t ON t.trainer_id  = b.trainer_id
+LEFT JOIN enrolments e ON e.batch_code = b.batch_code AND e.status &lt;&gt; 'Dropped'
+GROUP BY b.batch_code, c.course_name, b.start_date, b.mode, t.full_name;
+
+-- Who still owes money? The fee comes from courses, so it is always the current one.
+CREATE VIEW v_fee_due AS
+SELECT s.full_name,
+       s.email,
+       e.batch_code,
+       c.fee_inr,
+       e.amount_paid_inr,
+       c.fee_inr - e.amount_paid_inr AS due_inr
+FROM enrolments e
+JOIN students s ON s.student_id  = e.student_id
+JOIN batches  b ON b.batch_code  = e.batch_code
+JOIN courses  c ON c.course_code = b.course_code
+WHERE e.status = 'Active'
+  AND e.amount_paid_inr &lt; c.fee_inr;<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Add the facts the spreadsheet can't hold: <code>sql/seed.sql</code>.</strong>
+      <pre data-file="sql/seed.sql"><code class="lang-sql"><!--code:mini-02-enrolment-db/sql/seed.sql-->-- seed.sql - facts that are NOT in the spreadsheet (DML: Data Manipulation Language)
+-- Run after the spreadsheet has been loaded, because it looks up existing rows.
+
+-- A new course with no batch yet. Only possible now that courses have their own
+-- table: in the flat spreadsheet a course could only exist if someone enrolled.
+INSERT INTO courses (course_code, course_name, duration_weeks, fee_inr)
+VALUES ('PBI-210', 'Power BI Deep Dive', 3, 6500);
+
+-- A planned batch with no students yet. INSERT ... SELECT finds the trainer's id
+-- by name, so we never type a number that might be wrong.
+INSERT INTO batches (batch_code, course_code, trainer_id, start_date, mode)
+SELECT 'DA-201-MAR', 'DA-201', trainer_id, '2027-03-02', 'Classroom'
+FROM trainers
+WHERE full_name = 'Arjun Malhotra';<!--/code--></code></pre>
+      <p>This is Neha's “I can't add the Power BI course” problem, solved: a course is now its own row, so it can exist before anyone enrols.</p>
+    </li>
+
+    <li><strong>Write the questions: <code>sql/queries.sql</code>.</strong> Each query starts with a <code>-- name:</code> line, which the app uses as its title.
+      <pre data-file="sql/queries.sql"><code class="lang-sql"><!--code:mini-02-enrolment-db/sql/queries.sql-->-- queries.sql - the questions BrightPath's admissions team asks (DQL: Data Query Language)
+-- Each query starts with a "-- name:" line. db.py reads these, and the app lists them.
+
+-- name: Q1 · All courses, cheapest first
+SELECT course_code, course_name, duration_weeks, fee_inr
+FROM courses
+ORDER BY fee_inr;
+
+-- name: Q2 · Students who live in Noida
+SELECT full_name, email
+FROM students
+WHERE city = 'Noida'
+ORDER BY full_name;
+
+-- name: Q3 · Who is in which batch, with their trainer (JOIN four tables)
+SELECT s.full_name AS student, c.course_name, b.batch_code, b.start_date, t.full_name AS trainer
+FROM enrolments e
+JOIN students s ON s.student_id  = e.student_id
+JOIN batches  b ON b.batch_code  = e.batch_code
+JOIN courses  c ON c.course_code = b.course_code
+JOIN trainers t ON t.trainer_id  = b.trainer_id
+ORDER BY b.start_date, s.full_name;
+
+-- name: Q4 · Enrolments and revenue collected per course (GROUP BY)
+SELECT c.course_name,
+       COUNT(e.enrolment_id)  AS enrolments,
+       SUM(e.amount_paid_inr) AS collected_inr
+FROM courses c
+JOIN batches    b ON b.course_code = c.course_code
+JOIN enrolments e ON e.batch_code  = b.batch_code
+GROUP BY c.course_name
+ORDER BY collected_inr DESC;
+
+-- name: Q5 · Courses with more than 5 enrolments (HAVING filters groups)
+SELECT c.course_name, COUNT(*) AS enrolments
+FROM courses c
+JOIN batches    b ON b.course_code = c.course_code
+JOIN enrolments e ON e.batch_code  = b.batch_code
+GROUP BY c.course_name
+HAVING COUNT(*) &gt; 5
+ORDER BY enrolments DESC;
+
+-- name: Q6 · Batches and how full they are, including empty ones (a view with LEFT JOIN)
+SELECT *
+FROM v_batch_fill
+ORDER BY start_date;
+
+-- name: Q7 · Fees still due (a view)
+SELECT *
+FROM v_fee_due
+ORDER BY due_inr DESC;
+
+-- name: Q8 · Courses nobody has a batch for yet (LEFT JOIN + IS NULL)
+SELECT c.course_code, c.course_name
+FROM courses c
+LEFT JOIN batches b ON b.course_code = c.course_code
+WHERE b.batch_code IS NULL;
+
+-- name: Q9 · Students in more than one course (subquery)
+SELECT full_name, email
+FROM students
+WHERE student_id IN (
+    SELECT student_id FROM enrolments GROUP BY student_id HAVING COUNT(*) &gt; 1
+)
+ORDER BY full_name;<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write the database logic: <code>db.py</code>.</strong> The <a href="#understand">walkthrough</a> explains each part.
+      <pre data-file="db.py"><code class="lang-py"><!--code:mini-02-enrolment-db/db.py-->"""
+db.py - build and query BrightPath's enrolment database.
+
+This file knows SQL and the database. It knows nothing about the web page,
+so you can run it from the terminal, from a notebook or from app.py.
+
+What this file teaches (DP-900, "Relational data"):
+  1. Normalisation: turning one flat spreadsheet into related tables
+  2. Keys and constraints: primary, foreign, unique and check
+  3. DDL (create), DML (insert), DQL (select), views and indexes
+  4. Transactions: all-or-nothing changes (the A in ACID)
+"""
+
+import csv
+import re
+import sqlite3
+from collections import Counter, defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).parent
+DB_PATH = HERE / "brightpath.db"
+FLAT_CSV = HERE / "data" / "enrolments_flat.csv"
+SQL_DIR = HERE / "sql"
+
+
+# ---------------------------------------------------------------------------
+# 1. Connections: one that can write (for building), one that can only read
+# ---------------------------------------------------------------------------
+def connect(db_path: Path = DB_PATH) -&gt; sqlite3.Connection:
+    """A normal read-write connection, with foreign keys switched on."""
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA foreign_keys = ON")  # off by default in SQLite, so every connection must ask
+    return conn
+
+
+def connect_read_only(db_path: Path = DB_PATH) -&gt; sqlite3.Connection:
+    """A connection that cannot change anything. The query box in the app uses this.
+
+    'mode=ro' asks SQLite itself to refuse writes, which is safer than trying to
+    spot dangerous words like DELETE in the user's text.
+    """
+    return sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+
+
+# ---------------------------------------------------------------------------
+# 2. Read the messy spreadsheet and split it into tables (normalisation)
+# ---------------------------------------------------------------------------
+def read_flat_rows(path: Path = FLAT_CSV) -&gt; list[dict]:
+    with path.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def normalise(rows: list[dict]) -&gt; tuple[dict, list[str]]:
+    """Split flat rows into students, courses, trainers, batches and enrolments.
+
+    Returns (tables, problems). 'problems' lists every inconsistency we found:
+    exactly the 'update anomalies' that normalisation exists to prevent.
+    """
+    problems = []
+    rows = sorted(rows, key=lambda r: r["enrolled_on"])  # oldest first, so "latest" wins below
+
+    # --- students: one per email (cleaned), latest city wins -----------------
+    students, cities = {}, defaultdict(set)
+    for r in rows:
+        email = r["student_email"].strip().lower()
+        if email != r["student_email"]:
+            problems.append(f"Cleaned email '{r['student_email']}' → '{email}' ({r['enrolment_ref']})")
+        students[email] = {"full_name": r["student_name"].strip(), "email": email,
+                           "city": r["student_city"].strip()}
+        cities[email].add(r["student_city"].strip())
+    for email, seen in cities.items():
+        if len(seen) &gt; 1:
+            problems.append(f"{email} has {len(seen)} cities {sorted(seen)}: kept the latest, "
+                            f"'{students[email]['city']}'")
+
+    # --- courses: one per code; if fees disagree, keep the most common --------
+    fees, courses = defaultdict(Counter), {}
+    for r in rows:
+        fees[r["course_code"]][int(r["course_fee_inr"])] += 1
+        courses[r["course_code"]] = {"course_code": r["course_code"], "course_name": r["course_name"],
+                                     "duration_weeks": int(r["course_weeks"])}
+    for code, counter in fees.items():
+        fee, _ = counter.most_common(1)[0]
+        courses[code]["fee_inr"] = fee
+        if len(counter) &gt; 1:
+            problems.append(f"{code} has {len(counter)} different fees {sorted(counter)}: "
+                            f"kept the most common, {fee}")
+
+    # --- trainers and batches --------------------------------------------------
+    trainer_names = sorted({r["trainer_name"].strip() for r in rows})
+    trainers = {name: i for i, name in enumerate(trainer_names, start=1)}
+    batches = {}
+    for r in rows:
+        batches[r["batch_code"]] = {"batch_code": r["batch_code"], "course_code": r["course_code"],
+                                    "trainer_id": trainers[r["trainer_name"].strip()],
+                                    "start_date": r["batch_start"], "mode": r["batch_mode"]}
+
+    # --- enrolments: one per (student, batch); duplicates are reported --------
+    enrolments, seen = [], set()
+    for r in rows:
+        key = (r["student_email"].strip().lower(), r["batch_code"])
+        if key in seen:
+            problems.append(f"Duplicate enrolment skipped: {key[0]} in {key[1]} ({r['enrolment_ref']})")
+            continue
+        seen.add(key)
+        enrolments.append({"email": key[0], "batch_code": r["batch_code"], "enrolled_on": r["enrolled_on"],
+                           "amount_paid_inr": int(r["amount_paid_inr"]), "status": r["status"]})
+
+    tables = {"students": list(students.values()), "courses": list(courses.values()),
+              "trainers": [{"trainer_id": i, "full_name": n} for n, i in trainers.items()],
+              "batches": list(batches.values()), "enrolments": enrolments}
+    return tables, problems
+
+
+# ---------------------------------------------------------------------------
+# 3. Build the database: schema (DDL) -&gt; spreadsheet data (DML) -&gt; seed (DML)
+# ---------------------------------------------------------------------------
+def build_database(db_path: Path = DB_PATH) -&gt; dict:
+    """Create a fresh database file and fill it. Returns row counts and problems."""
+    tables, problems = normalise(read_flat_rows())
+    conn = connect(db_path)
+    try:
+        conn.executescript((SQL_DIR / "schema.sql").read_text(encoding="utf-8"))
+        with conn:  # one transaction: either every row goes in, or none does
+            conn.executemany("INSERT INTO students (full_name, email, city) VALUES (:full_name, :email, :city)",
+                             tables["students"])
+            conn.executemany("INSERT INTO courses VALUES (:course_code, :course_name, :duration_weeks, :fee_inr)",
+                             tables["courses"])
+            conn.executemany("INSERT INTO trainers VALUES (:trainer_id, :full_name)", tables["trainers"])
+            conn.executemany("INSERT INTO batches VALUES (:batch_code, :course_code, :trainer_id, "
+                             ":start_date, :mode)", tables["batches"])
+            # Look up each student's new id by email: the spreadsheet never had ids
+            conn.executemany(
+                "INSERT INTO enrolments (student_id, batch_code, enrolled_on, amount_paid_inr, status) "
+                "SELECT student_id, :batch_code, :enrolled_on, :amount_paid_inr, :status "
+                "FROM students WHERE email = :email", tables["enrolments"])
+        conn.executescript((SQL_DIR / "seed.sql").read_text(encoding="utf-8"))
+        counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                  for t in ("students", "courses", "trainers", "batches", "enrolments")}
+    finally:
+        conn.close()
+    return {"counts": counts, "problems": problems}
+
+
+# ---------------------------------------------------------------------------
+# 4. Named queries from queries.sql, and running any SELECT safely
+# ---------------------------------------------------------------------------
+def load_queries() -&gt; dict[str, str]:
+    """Split queries.sql on its '-- name:' lines into {title: sql}."""
+    text = (SQL_DIR / "queries.sql").read_text(encoding="utf-8")
+    parts = re.split(r"^-- name:\s*(.+)$", text, flags=re.M)
+    # parts = [header, title1, sql1, title2, sql2, ...]
+    return {title.strip(): sql.strip() for title, sql in zip(parts[1::2], parts[2::2])}
+
+
+def run_query(sql: str, params: tuple = (), db_path: Path = DB_PATH) -&gt; tuple[list[str], list[tuple]]:
+    """Run ONE statement on a read-only connection. Returns (column names, rows).
+
+    params fills the ? placeholders in sql. Never paste user input into SQL text
+    yourself: placeholders stop SQL injection.
+    """
+    conn = connect_read_only(db_path)
+    try:
+        cur = conn.execute(sql, params)
+        columns = [d[0] for d in cur.description] if cur.description else []
+        return columns, cur.fetchall()
+    finally:
+        conn.close()
+
+
+def query_plan(sql: str, db_path: Path = DB_PATH) -&gt; list[str]:
+    """Ask SQLite HOW it would run a query: does it SCAN every row or SEARCH an index?"""
+    conn = connect_read_only(db_path)
+    try:
+        return [row[-1] for row in conn.execute("EXPLAIN QUERY PLAN " + sql)]
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# 5. Constraints and transactions: watch the database protect itself
+# ---------------------------------------------------------------------------
+BAD_INSERTS = {
+    "Same email twice (UNIQUE)":
+        "INSERT INTO students (full_name, email, city) VALUES ('Copy Cat', 'riya.kapoor@example.com', 'Delhi')",
+    "Batch for a course that doesn't exist (FOREIGN KEY)":
+        "INSERT INTO batches VALUES ('XX-999-JAN', 'XX-999', 1, '2027-01-01', 'Online')",
+    "Negative fee (CHECK)":
+        "INSERT INTO courses VALUES ('NEG-1', 'Free Money', 2, -500)",
+    "Mode that isn't allowed (CHECK)":
+        "INSERT INTO batches VALUES ('PY-101-MAY', 'PY-101', 1, '2027-05-01', 'Telepathy')",
+    "Student with no name (NOT NULL)":
+        "INSERT INTO students (full_name, email, city) VALUES (NULL, 'ghost@example.com', 'Noida')",
+}
+
+
+def try_bad_insert(sql: str, db_path: Path = DB_PATH) -&gt; str:
+    """Attempt an insert that breaks a rule. Returns the database's answer.
+
+    The change is rolled back either way, so the database stays clean.
+    """
+    conn = connect(db_path)
+    try:
+        conn.execute(sql)
+        conn.rollback()
+        return "⚠️ Accepted: no rule stopped this (rolled back anyway)."
+    except sqlite3.IntegrityError as exc:
+        conn.rollback()
+        return f"🛡️ Rejected: {exc}"
+    finally:
+        conn.close()
+
+
+def enrol_with_payment(email: str, batch_code: str, amount: int, fail_halfway: bool = False,
+                       db_path: Path = DB_PATH) -&gt; str:
+    """Enrol a student and record their payment as ONE transaction.
+
+    With fail_halfway=True we raise an error between the two steps, like a power
+    cut. 'with conn:' then rolls back the first step too: all or nothing.
+    """
+    conn = connect(db_path)
+    try:
+        with conn:
+            conn.execute("INSERT INTO enrolments (student_id, batch_code, enrolled_on, status) "
+                         "SELECT student_id, ?, date('now'), 'Active' FROM students WHERE email = ?",
+                         (batch_code, email))
+            if fail_halfway:
+                raise RuntimeError("Simulated crash after step 1")
+            conn.execute("UPDATE enrolments SET amount_paid_inr = ? "
+                         "WHERE batch_code = ? AND student_id = (SELECT student_id FROM students WHERE email = ?)",
+                         (amount, batch_code, email))
+        return "✅ Committed: enrolment and payment saved together."
+    except (RuntimeError, sqlite3.IntegrityError) as exc:
+        return f"↩️ Rolled back: {exc}. Neither step was saved."
+    finally:
+        conn.close()
+
+
+def count_enrolments(email: str, batch_code: str, db_path: Path = DB_PATH) -&gt; int:
+    """How many enrolments this student has in this batch (0 or 1, thanks to UNIQUE)."""
+    _, rows = run_query(
+        "SELECT COUNT(*) FROM enrolments e JOIN students s ON s.student_id = e.student_id "
+        "WHERE s.email = ? AND e.batch_code = ?", (email, batch_code), db_path)
+    return rows[0][0]<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Build the database from the terminal.</strong> Create <code>build_db.py</code>:
+      <pre data-file="build_db.py"><code class="lang-py"><!--code:mini-02-enrolment-db/build_db.py-->"""
+build_db.py - turn the flat spreadsheet into brightpath.db.
+
+Run it with:  python build_db.py
+It deletes and rebuilds the database every time, so you can always start clean.
+"""
+
+import sys
+
+from db import DB_PATH, build_database, load_queries, run_query
+
+sys.stdout.reconfigure(errors="replace")  # some Windows terminals can't print every character
+
+report = build_database()
+print(f"Built {DB_PATH.name}\n")
+print("Rows per table:")
+for table, n in report["counts"].items():
+    print(f"  {table:&lt;11} {n:&gt;3}")
+
+print(f"\nProblems found in the spreadsheet ({len(report['problems'])}):")
+for p in report["problems"]:
+    print("  -", p)
+
+title, sql = next(iter(load_queries().items()))
+columns, rows = run_query(sql)
+print(f"\n{title}")
+print("  " + " | ".join(columns))
+for row in rows:
+    print("  " + " | ".join(str(v) for v in row))<!--/code--></code></pre>
+      Run it:
+      <pre data-shell="Terminal (with .venv active)"><code class="lang-sh">python build_db.py</code></pre>
+      <div class="you-should-see">output like this:</div>
+      <pre data-shell="Output" data-nocopy><code>Built brightpath.db
+
+Rows per table:
+  students     22
+  courses       7
+  trainers      4
+  batches       8
+  enrolments   39
+
+Problems found in the spreadsheet (4):
+  - Cleaned email '  Riya.Kapoor@Example.com ' → 'riya.kapoor@example.com' (BP-1003)
+  - aarav.sharma@example.com has 2 cities ['Greater Noida', 'Noida']: kept the latest, 'Greater Noida'
+  - DA-201 has 2 different fees [17500, 18000]: kept the most common, 18000
+  - Duplicate enrolment skipped: ishaan.verma@example.com in PY-101-JAN (BP-1040)
+
+Q1 · All courses, cheapest first
+  course_code | course_name | duration_weeks | fee_inr
+  PBI-210 | Power BI Deep Dive | 3 | 6500
+  SQL-110 | SQL for Data Careers | 4 | 7000
+  ...</code></pre>
+      <p>40 spreadsheet rows became 39 enrolments (one duplicate removed), and a 15-column sheet became five small tables. The course name, which was typed 40 times, is now stored 7 times: once per course.</p>
+    </li>
+
+    <li><strong>Look inside the database.</strong> In VS Code's Explorer, click <code>brightpath.db</code>. The SQLite Viewer opens it.
+      <div class="you-should-see">five tables and two views. Open <code>courses</code>: <code>DA-201</code> has one fee, 18000, and <code>PBI-210</code> is there with no batch.</div>
+    </li>
+
+    <li><strong>Build the explorer page: <code>app.py</code>.</strong>
+      <pre data-file="app.py"><code class="lang-py"><!--code:mini-02-enrolment-db/app.py-->"""
+app.py - the BrightPath Enrolment Database explorer.
+
+Run it with:  streamlit run app.py
+All the SQL and database work happens in db.py and the sql/ folder.
+This file only puts it on a page.
+"""
+
+import sqlite3
+
+import pandas as pd
+import streamlit as st
+
+import db
+
+st.set_page_config(page_title="BrightPath Enrolment DB", page_icon="🗃️", layout="wide")
+st.title("🗃️ BrightPath Enrolment Database")
+st.caption("From a messy spreadsheet to a relational database you can trust.")
+
+# ---------------------------------------------------------------------------
+# Build the database on first run (or when the user asks)
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.header("Database")
+    rebuild = st.button("🔄 Rebuild from spreadsheet",
+                        help="Deletes brightpath.db and builds it again from data/enrolments_flat.csv")
+if rebuild or not db.DB_PATH.exists() or "report" not in st.session_state:
+    st.session_state.report = db.build_database()
+report = st.session_state.report
+with st.sidebar:
+    for table, n in report["counts"].items():
+        st.metric(table, n)
+
+
+def show(sql: str, params: tuple = ()):
+    """Run a SELECT and show the result as a table (or the error, in plain words)."""
+    try:
+        columns, rows = db.run_query(sql, params)
+        st.dataframe(pd.DataFrame(rows, columns=columns), hide_index=True, width="stretch")
+        st.caption(f"{len(rows)} row(s)")
+    except sqlite3.OperationalError as exc:
+        if "readonly" in str(exc):
+            st.error("This box is read-only: it only runs SELECT queries. Try tab 4 to see changes and rules.")
+        else:
+            st.error(f"SQL error: {exc}")
+    except sqlite3.ProgrammingError as exc:
+        st.error(f"Run one statement at a time. ({exc})")
+
+
+tab_flat, tab_model, tab_sql, tab_rules = st.tabs(
+    ["1 · The messy spreadsheet", "2 · Normalised tables", "3 · Ask in SQL", "4 · Rules and transactions"])
+
+# ---------------------------------------------------------------------------
+# Tab 1: why the spreadsheet hurts
+# ---------------------------------------------------------------------------
+with tab_flat:
+    flat = pd.DataFrame(db.read_flat_rows())
+    st.subheader("What admissions keeps today: one wide sheet")
+    st.dataframe(flat, hide_index=True, width="stretch")
+    st.write(f"**{len(flat)} rows × {len(flat.columns)} columns.** The course name, fee, trainer and "
+             "batch dates are typed again on every row, so they can drift apart. We found:")
+    for problem in report["problems"]:
+        st.warning(problem, icon="🧩")
+
+# ---------------------------------------------------------------------------
+# Tab 2: the tables and how they relate
+# ---------------------------------------------------------------------------
+with tab_model:
+    st.subheader("Five tables, one fact in one place")
+    st.graphviz_chart("""
+        digraph {
+          rankdir=LR; node [shape=record, fontsize=11, fontname="Helvetica"];
+          students   [label="{students|🔑 student_id\\lfull_name\\lemail (unique)\\lcity\\l}"];
+          enrolments [label="{enrolments|🔑 enrolment_id\\l🔗 student_id\\l🔗 batch_code\\lenrolled_on\\lamount_paid_inr\\lstatus\\l}"];
+          batches    [label="{batches|🔑 batch_code\\l🔗 course_code\\l🔗 trainer_id\\lstart_date\\lmode\\l}"];
+          courses    [label="{courses|🔑 course_code\\lcourse_name\\lduration_weeks\\lfee_inr\\l}"];
+          trainers   [label="{trainers|🔑 trainer_id\\lfull_name (unique)\\l}"];
+          students -&gt; enrolments [label="1 : many"];
+          batches  -&gt; enrolments [label="1 : many"];
+          courses  -&gt; batches    [label="1 : many"];
+          trainers -&gt; batches    [label="1 : many"];
+        }""")
+    table = st.selectbox("Look inside a table", list(report["counts"]))
+    show(f"SELECT * FROM {table}")  # safe: the name comes from our own list, not from typing
+
+# ---------------------------------------------------------------------------
+# Tab 3: named questions + a free query box
+# ---------------------------------------------------------------------------
+with tab_sql:
+    queries = db.load_queries()
+    title = st.selectbox("Pick a question admissions asks", list(queries))
+    sql = st.text_area("SQL (edit it, or write your own SELECT)", value=queries[title], height=200, key=title)
+    if st.button("▶ Run query", type="primary"):
+        show(sql)
+        with st.expander("How did the database run it? (query plan)"):
+            try:
+                for step in db.query_plan(sql):
+                    st.code(step, language=None)
+                st.caption("SCAN = read every row. SEARCH … USING INDEX = jump straight to matching rows.")
+            except sqlite3.Error as exc:
+                st.write(f"No plan: {exc}")
+
+# ---------------------------------------------------------------------------
+# Tab 4: constraints and transactions
+# ---------------------------------------------------------------------------
+with tab_rules:
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Constraints: try to break the rules")
+        st.caption("Each insert below breaks one rule from schema.sql. Nothing is saved either way.")
+        for label, bad_sql in db.BAD_INSERTS.items():
+            with st.container(border=True):
+                st.markdown(f"**{label}**")
+                st.code(bad_sql, language="sql")
+                if st.button("Try it", key=label):
+                    st.write(db.try_bad_insert(bad_sql))
+    with right:
+        st.subheader("Transactions: all or nothing")
+        st.caption("Enrol Riya in the March Data Analytics batch and record her payment: two steps, one transaction.")
+        email, batch = "riya.kapoor@example.com", "DA-201-MAR"
+        crash = st.toggle("💥 Simulate a crash between the two steps", value=True)
+        if st.button("Enrol and pay ₹18,000"):
+            st.write(db.enrol_with_payment(email, batch, 18000, fail_halfway=crash))
+        st.metric(f"Riya's enrolments in {batch}", db.count_enrolments(email, batch))
+        st.caption("With the crash on, this stays 0: the first step was rolled back. "
+                   "Turn it off and it becomes 1. Press it again and UNIQUE stops a second copy.")<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Run it and work through the tabs.</strong>
+      <pre data-shell="Terminal (with .venv active)"><code class="lang-sh">streamlit run app.py</code></pre>
+      <ul>
+        <li><b>1 · The messy spreadsheet</b>: <span class="muted">the 40-row sheet, and the four problems as warnings.</span></li>
+        <li><b>2 · Normalised tables</b>: <span class="muted">a diagram of the five tables and their relationships. Pick a table to look inside.</span></li>
+        <li><b>3 · Ask in SQL</b>: run each named question. <span class="muted">Q6 shows <code>DA-201-MAR</code> with 0 students, and Q8 shows <code>PBI-210</code>: both only appear because of <code>LEFT JOIN</code>.</span></li>
+        <li><b>4 · Rules and transactions</b>: select <b>Try it</b> on each bad insert. <span class="muted">Every one is rejected with the name of the rule it broke.</span></li>
+      </ul>
+    </li>
+
+    <li><strong>Watch a transaction roll back.</strong> In tab 4, leave <b>Simulate a crash</b> on and select <b>Enrol and pay ₹18,000</b>. Then turn the crash off and select it again. Then select it a third time.
+      <div class="you-should-see">first: <em>Rolled back</em>, and Riya's enrolment count stays 0, because step 1 was undone, not left half-finished. Second: <em>Committed</em>, count 1. Third: <em>Rolled back</em> by the <code>UNIQUE</code> rule, count still 1. Select <b>Rebuild from spreadsheet</b> in the sidebar to start again.</div>
+    </li>
+
+    <li><strong>See an index at work.</strong> In tab 3, replace the SQL with each query below, run it, and open <b>How did the database run it?</b>
+      <pre data-shell="Tab 3 · try each one" data-nocopy><code class="lang-sql">SELECT * FROM enrolments WHERE batch_code = 'PY-101-JAN';
+SELECT * FROM enrolments WHERE enrolled_on = '2026-12-05';
+SELECT * FROM students WHERE email = 'riya.kapoor@example.com';</code></pre>
+      <div class="you-should-see">1: <code>SEARCH enrolments USING INDEX ix_enrolments_batch</code>. 2: <code>SCAN enrolments</code> (no index on that column, so every row is read). 3: <code>SEARCH … USING INDEX sqlite_autoindex_students_1</code>, an index SQLite created automatically to enforce <code>UNIQUE</code> on email.</div>
+      <p>With 39 rows you won't feel the difference. With 39 million, the first query returns instantly and the second takes a long time. That's the whole reason indexes exist.</p>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <p>Don't move on until each block makes sense. Each one is a DP-900 concept you can now point at.</p>
+
+  <h3>schema.sql: the rules</h3>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">student_id   INTEGER PRIMARY KEY,
+email        TEXT    NOT NULL UNIQUE,</code></pre>
+      <div class="why"><p><strong>Primary key</strong>: one value per row, never repeated, never empty. In SQLite, <code>INTEGER PRIMARY KEY</code> numbers rows automatically, like <code>IDENTITY</code> in Azure SQL.</p><p><strong><code>UNIQUE</code></strong> stops two students sharing an email, and <strong><code>NOT NULL</code></strong> stops an empty one. These are <em>constraints</em>: rules the database checks on every insert and update.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">course_code TEXT NOT NULL
+    REFERENCES courses (course_code),</code></pre>
+      <div class="why"><p><strong>Foreign key.</strong> A batch can only name a course that exists. Try to add a batch for <code>XX-999</code> and the database refuses. This is <em>referential integrity</em>: no references that point at nothing.</p><p>SQLite only checks foreign keys when <code>PRAGMA foreign_keys = ON</code> is set on the connection, which is why <code>connect()</code> sets it every time. Azure SQL always checks them.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">fee_inr INTEGER NOT NULL CHECK (fee_inr &gt;= 0)
+mode TEXT NOT NULL CHECK (mode IN
+    ('Online', 'Classroom', 'Hybrid'))</code></pre>
+      <div class="why"><p><strong><code>CHECK</code> constraints</strong> encode business rules: no negative fees, and only three teaching modes. Putting rules in the database means <em>every</em> app, script and person that touches the data obeys them, not just the one app that remembered to check.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">UNIQUE (student_id, batch_code)</code></pre>
+      <div class="why"><p>A <strong>composite</strong> unique constraint: the <em>pair</em> must be unique. A student can be in many batches and a batch has many students, but the same student can't be in the same batch twice. That's the duplicate from row <code>BP-1040</code>, made impossible.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">CREATE INDEX ix_enrolments_batch
+    ON enrolments (batch_code);</code></pre>
+      <div class="why"><p><strong>An index</strong> is a sorted copy of one column with pointers back to the rows, like the index at the back of a book. Queries that filter or join on <code>batch_code</code> jump straight to the matches. The cost: extra storage, and every insert must update the index too. So index the columns you search and join on, not everything.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">CREATE VIEW v_fee_due AS
+SELECT ..., c.fee_inr - e.amount_paid_inr AS due_inr
+FROM enrolments e
+JOIN students s ON ...
+JOIN batches  b ON ...
+JOIN courses  c ON ...
+WHERE e.status = 'Active'
+  AND e.amount_paid_inr &lt; c.fee_inr;</code></pre>
+      <div class="why"><p><strong>A view</strong> is a saved query that you use like a table: <code>SELECT * FROM v_fee_due</code>. It stores no data of its own, so it is always up to date. Views hide complex joins from report writers, and (in M3 and N4) let you give someone access to a view without giving access to the tables underneath.</p></div>
+    </div>
+  </div>
+
+  <h3>db.py: normalising and loading</h3>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">fees[r["course_code"]][int(r["course_fee_inr"])] += 1
+...
+fee, _ = counter.most_common(1)[0]
+if len(counter) &gt; 1:
+    problems.append(...)</code></pre>
+      <div class="why"><p><strong>Finding update anomalies.</strong> For each course we count every fee the spreadsheet mentions. More than one fee means the same fact was typed differently in different places. We keep the most common, and record the decision so a person can check it.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">with conn:
+    conn.executemany(
+        "INSERT INTO students (full_name, email, city) "
+        "VALUES (:full_name, :email, :city)",
+        tables["students"])
+    ...</code></pre>
+      <div class="why"><p><strong>One transaction for the whole load.</strong> <code>with conn:</code> commits at the end if everything worked, and rolls back if anything raised an error. You never end up with half a database.</p><p><strong><code>:full_name</code> placeholders</strong> are filled from each dictionary by the driver, safely. You never paste values into SQL text yourself.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">INSERT INTO enrolments (student_id, batch_code, ...)
+SELECT student_id, :batch_code, ...
+FROM students WHERE email = :email</code></pre>
+      <div class="why"><p><strong><code>INSERT … SELECT</code></strong> looks up each student's new <code>student_id</code> by email as it inserts. The spreadsheet never had ids. They were created by the database a moment earlier, so this is how you connect the two.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">sqlite3.connect(f"file:{path}?mode=ro", uri=True)</code></pre>
+      <div class="why"><p><strong>Least privilege.</strong> The query box only ever needs to read, so it gets a connection that <em>can't</em> write. Type <code>DELETE FROM students</code> and SQLite answers “attempt to write a readonly database”. Give every program the least access it needs: the same idea becomes database users and roles in M3 and N4.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">cur = conn.execute(sql, params)</code></pre>
+      <div class="why"><p><strong>Parameters, not string-building.</strong> <code>run_query("… WHERE s.email = ?", (email,))</code> sends the SQL and the value separately, so a value can never be run as SQL. Building SQL with f-strings from user input is how <em>SQL injection</em> attacks happen.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">with conn:
+    conn.execute("INSERT INTO enrolments ...")
+    if fail_halfway:
+        raise RuntimeError("Simulated crash")
+    conn.execute("UPDATE enrolments SET amount_paid_inr ...")</code></pre>
+      <div class="why"><p><strong>Atomicity, the A in ACID.</strong> Enrolling and recording payment are two statements but one business action. If the program crashes between them, <code>with conn:</code> rolls back the insert too. Without a transaction, Riya would be enrolled with nothing recorded as paid, and nobody would know why.</p></div>
+    </div>
+  </div>
+
+  <h3>queries.sql: reading a query in the right order</h3>
+  <p>SQL is written <code>SELECT … FROM … WHERE … GROUP BY … HAVING … ORDER BY</code>, but the database works through it in a different order. Reading it that way makes every query easier:</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Order</th><th>Clause</th><th>What happens in Q4 (enrolments and revenue per course)</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><code>FROM … JOIN</code></td><td>Combine courses, batches and enrolments into one wide set of rows</td></tr>
+        <tr><td>2</td><td><code>WHERE</code></td><td>(none here) Filter individual rows</td></tr>
+        <tr><td>3</td><td><code>GROUP BY</code></td><td>Collect rows into one group per course name</td></tr>
+        <tr><td>4</td><td><code>HAVING</code></td><td>(Q5) Filter whole groups, such as “more than 5 enrolments”</td></tr>
+        <tr><td>5</td><td><code>SELECT</code></td><td>Compute <code>COUNT</code> and <code>SUM</code> for each group</td></tr>
+        <tr><td>6</td><td><code>ORDER BY</code></td><td>Sort by money collected, highest first</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Q4's answer puts <em>Generative AI on Azure</em> first (₹1,12,000 from 4 enrolments) ahead of <em>Python Foundations</em> (₹1,08,000 from 17). A useful insight for Neha, and a good reminder that “most popular” and “most valuable” are different questions.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <p>Once you have built it by hand, rebuild it in a fresh folder with an assistant and compare. Copy <code>data/enrolments_flat.csv</code> across yourself first.</p>
+  <div class="prompt-box">
+    <header>📋 Project prompt · M2 Enrolment Database <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>You are helping me build a beginner-friendly relational database project. Explain what you do as you go.
+
+GOAL
+Turn a training institute's flat enrolment spreadsheet (data/enrolments_flat.csv, already in the folder) into a normalised
+SQLite database, and build a Streamlit app to explore it with SQL. The CSV has deliberate problems: one course with two fees,
+one student with two cities, one badly typed email, and one duplicate enrolment.
+
+TECH STACK (use exactly these)
+- Python 3.11+, built-in sqlite3 and csv modules (no ORM, no pandas for the database work), Streamlit 1.50+ (width="stretch")
+
+FILES TO CREATE
+- requirements.txt (streamlit&gt;=1.50,&lt;2) and .gitignore (.env, .venv/, *.db)
+- sql/schema.sql: tables students (surrogate key, unique email), courses (course_code natural key, CHECK fee &gt;= 0),
+  trainers, batches (FKs to courses and trainers, CHECK mode IN ('Online','Classroom','Hybrid')),
+  enrolments (FKs to students and batches, UNIQUE(student_id, batch_code), CHECK status); indexes on the join columns;
+  views v_batch_fill (LEFT JOIN, includes empty batches) and v_fee_due. Start with PRAGMA foreign_keys = ON and DROP ... IF EXISTS.
+- sql/seed.sql: add course PBI-210 with no batch, and batch DA-201-MAR using INSERT ... SELECT to look up the trainer id
+- sql/queries.sql: 9 named queries, each preceded by "-- name: Qn · title" (ORDER BY, WHERE, 4-table JOIN, GROUP BY, HAVING,
+  the two views, LEFT JOIN + IS NULL, a subquery)
+- db.py: normalise() returning (tables, problems) and reporting every inconsistency; build_database() loading everything in ONE
+  transaction; load_queries(); run_query(sql, params) on a READ-ONLY connection (sqlite3 uri mode=ro); query_plan();
+  try_bad_insert() that always rolls back; enrol_with_payment(fail_halfway) showing atomic transactions
+- build_db.py: build and print row counts, problems and Q1
+- app.py: Streamlit UI only, four tabs (spreadsheet + problems, normalised tables with a graphviz diagram, SQL box with query plan,
+  constraints + transaction demo)
+
+RULES
+- Every value goes into SQL through ? or :name placeholders. Never f-strings with user input.
+- Every read-write connection runs PRAGMA foreign_keys = ON.
+- Keep SQL in the sql/ folder and portable where possible (this schema later moves to Azure SQL Database).
+
+DEFINITION OF DONE
+1. `python build_db.py` reports 22 students, 7 courses, 4 trainers, 8 batches, 39 enrolments, and 4 problems.
+2. In the app, "DELETE FROM students" in the query box is refused as read-only.
+3. Each bad insert is rejected by the named constraint, and the transaction demo rolls back when the crash is on.
+4. `git status` does not list brightpath.db.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it switch on foreign keys? (If not, the bad batch insert is quietly <em>accepted</em>. Try it.) Did it use placeholders everywhere? Did it make the query box read-only, or try to filter out the word <code>DELETE</code>?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python build_db.py</code></td><td>22 / 7 / 4 / 8 / 39 rows and exactly 4 problems</td></tr>
+        <tr><td>Q3 (who is in which batch)</td><td>39 rows: one per enrolment</td></tr>
+        <tr><td>Q5 (more than 5 enrolments)</td><td>Only Python Foundations, with 17</td></tr>
+        <tr><td>Q6 (batch fill)</td><td>8 batches, including <code>DA-201-MAR</code> with 0 students</td></tr>
+        <tr><td>Q8 (courses with no batch)</td><td>Only <code>PBI-210</code></td></tr>
+        <tr><td>Query box: <code>DELETE FROM students</code></td><td>Refused: read-only</td></tr>
+        <tr><td>Query box: two statements separated by <code>;</code></td><td>A friendly “one statement at a time” message</td></tr>
+        <tr><td>Tab 4: each <b>Try it</b></td><td>🛡️ Rejected: UNIQUE, FOREIGN KEY, CHECK, CHECK, NOT NULL</td></tr>
+        <tr><td>Tab 4: transaction with crash on, then off, then again</td><td>Rolled back (0) → Committed (1) → Rolled back by UNIQUE (1)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary><code>sqlite3.OperationalError: no such table: …</code></summary><p>The database hasn't been built, or was built from an older schema. Run <code>python build_db.py</code>, or select <b>Rebuild from spreadsheet</b> in the app's sidebar.</p></details>
+  <details class="fix"><summary><code>sqlite3.OperationalError: database is locked</code></summary><p>Another program has the database open for writing, often a second copy of the app or a database tool. Close other tabs or tools using <code>brightpath.db</code>, then try again. (SQLite allows many readers but one writer at a time. Server databases like Azure SQL handle many writers.)</p></details>
+  <details class="fix"><summary><code>FOREIGN KEY constraint failed</code> while building</summary><p>You edited the CSV and a row now names something that doesn't exist, for example a batch code with a typo. The whole load rolls back, so nothing is half-saved. Fix the row and rebuild. That's the database doing its job.</p></details>
+  <details class="fix"><summary>The bad batch insert in tab 4 says <em>Accepted</em></summary><p>Foreign-key checking is off. Make sure <code>connect()</code> runs <code>PRAGMA foreign_keys = ON</code>. It must be set on every new connection in SQLite.</p></details>
+  <details class="fix"><summary>SQL error <code>near "…": syntax error</code></summary><p>Check for a missing comma between columns, a missing closing bracket, or quotes: SQL uses single quotes for text (<code>'Noida'</code>). Double quotes mean a column or table name.</p></details>
+  <details class="fix"><summary>The SQLite Viewer shows old data</summary><p>Close the <code>brightpath.db</code> tab and click the file again, after the rebuild has finished.</p></details>
+  <details class="fix"><summary>The diagram in tab 2 doesn't appear</summary><p>Streamlit draws it in the browser. Refresh the page; if you're offline or behind a strict firewall it may not load, and the table selector below it still works.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <p>DP-900 style. Answer before you open each one.</p>
+  <details class="check"><summary>Which kind of SQL statement is <code>CREATE TABLE</code>? And <code>UPDATE</code>? And <code>SELECT</code>?</summary><p><code>CREATE TABLE</code> is <strong>DDL</strong> (data definition). <code>UPDATE</code> is <strong>DML</strong> (data manipulation, along with <code>INSERT</code> and <code>DELETE</code>). <code>SELECT</code> is <strong>DQL</strong> (data query). <code>GRANT</code> and <code>REVOKE</code> are DCL.</p></details>
+  <details class="check"><summary>What problem does normalisation solve?</summary><p>It removes duplicated data, so each fact is stored once. That prevents <strong>update anomalies</strong>, where the same fact in several places gets changed in some of them but not others, as with BrightPath's two fees for one course.</p></details>
+  <details class="check"><summary>What is the difference between a primary key and a foreign key?</summary><p>A <strong>primary key</strong> uniquely identifies each row in its own table. A <strong>foreign key</strong> is a column that refers to the primary key of another table, creating a relationship between the two.</p></details>
+  <details class="check"><summary>A report needs the same four-table join every day, and report writers shouldn't see the tables directly. Which database object helps?</summary><p>A <strong>view</strong>: a saved query that can be used like a table and secured separately from the tables underneath.</p></details>
+  <details class="check"><summary>Adding an index made searches faster. What does it cost?</summary><p>Extra storage, and slower inserts, updates and deletes, because the index must be updated too. So you index the columns used for searching and joining, not every column.</p></details>
+  <details class="check"><summary>The crash demo rolled back the enrolment when the payment step failed. Which ACID property is that?</summary><p><strong>Atomicity</strong>: a transaction's changes all happen, or none do.</p></details>
+  <details class="check"><summary>Is BrightPath's enrolment system a transactional or an analytical workload?</summary><p><strong>Transactional.</strong> Many small inserts and updates of individual records that must be correct straight away, which is what relational databases with ACID transactions are designed for. Reports like Q4 are analytical, and at scale they move to a separate analytical store.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li>Stop the app: <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal.</li>
+    <li>This project created nothing in Azure. <code>brightpath.db</code> can be deleted at any time; <code>python build_db.py</code> recreates it.</li>
+    <li><strong>Keep the project folder:</strong> M3 moves this same schema and data to Azure SQL Database.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from the reference code (<code>code/mini-02-enrolment-db/</code>). Write “What I learned” in your own words.</li>
+    <li><strong>Take a screenshot</strong> of tab 4 with the constraint results showing, and save it as <code>docs/screenshot.png</code>.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested repository name: <code>brightpath-enrolment-db</code>. Check that <code>brightpath.db</code> is <em>not</em> in the commit.</li>
+    <li><strong>Add topics</strong>: <code>sql</code> <code>sqlite</code> <code>database-design</code> <code>normalization</code> <code>python</code> <code>dp-900</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Designed a normalised relational database (five tables) for a training institute's enrolments, replacing a spreadsheet with conflicting fees and duplicate records. Enforced data quality with primary, foreign, unique and check constraints, added views and indexes for daily reports, used transactions for all-or-nothing updates, and built a read-only SQL explorer in Streamlit.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>“A spreadsheet said one course cost two different amounts. A database can't. I normalised a 15-column enrolment sheet into five tables, and now the database itself rejects duplicates, negative fees and batches for courses that don't exist. My favourite moment: watching a transaction roll back after a simulated crash. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #SQL #DP900”</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>Revenue by month</h4><p>Add <code>Q10</code> to <code>queries.sql</code>: money collected per month of <code>enrolled_on</code>, using <code>strftime('%Y-%m', enrolled_on)</code>. It appears in the app automatically.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>A phone number, safely</h4><p>Add a <code>phone</code> column to <code>students</code> with a <code>CHECK</code> that it has exactly 10 digits. Add a bad insert to <code>BAD_INSERTS</code> that proves the rule works.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Payments in instalments</h4><p>Students often pay in parts. Move payments into their own <code>payments</code> table (one enrolment, many payments) and rewrite <code>v_fee_due</code> to <code>SUM</code> them. This is normalisation again, one level deeper.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>A trigger for late enrolments</h4><p>Write a SQLite <code>TRIGGER</code> that refuses an enrolment if the batch has already started. Triggers are another database object worth knowing for DP-300.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Time an index</h4><p>Generate 1,000,000 enrolments with a script, then time Q-style lookups with and without <code>ix_enrolments_batch</code> (<code>DROP INDEX</code> to remove it). Put the numbers in your README.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Same schema, another database</h4><p>Run <code>schema.sql</code> on PostgreSQL (for example in Docker). List every change you had to make. You've just done what M3 does for Azure SQL, and learned why “standard SQL” has dialects.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong>M3 · Move to Azure SQL</strong> (Release 2): BrightPath's team needs to use the database from three offices. You will move this exact schema to <strong>Azure SQL Database</strong> on the free offer, translate it to T-SQL, add a stored procedure and a read-only user, sign in with Microsoft Entra ID, and compare Azure SQL Database, Managed Instance, SQL Server on a VM and Azure Database for PostgreSQL.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

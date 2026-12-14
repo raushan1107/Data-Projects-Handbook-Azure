@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DP-900 map: exam to projects · Build, Ship, Get Hired · Data</title>
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="dp900-map">
+<main>
+<div class="content wide">
+
+  <p class="eyebrow">Start here · 03</p>
+  <h1>DP-900 map: from exam skills to projects</h1>
+  <p class="lead">This page turns the DP-900 outline into a to-do list. Every skill in the exam has a row: where Microsoft Learn teaches it, which project makes you <em>do</em> it, and what you will have proved. Tick a row when you can explain it without notes.</p>
+
+  <div class="callout warn">
+    <span class="title">The outline changes. Check it before you book.</span>
+    This map follows the skills measured in the <a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-900" target="_blank" rel="noopener">official DP-900 study guide</a>. Microsoft updates exam outlines, weightings and even exam codes from time to time. If the study guide lists something that isn't here, trust the study guide, and tell us in an issue so we can add it.
+  </div>
+
+  <h2>The four skill areas at a glance</h2>
+  <div class="grid two">
+    <div class="card"><span class="kicker">Area 1 · about a quarter of the exam</span><h4>Describe core data concepts</h4><p>Shapes of data, file formats, types of database, transactional vs analytical workloads, and the roles in a data team.</p><p class="muted">Practised in M1, M2 · Learn path: <a href="https://learn.microsoft.com/en-us/training/paths/azure-data-fundamentals-explore-core-data-concepts/" target="_blank" rel="noopener">Explore core data concepts</a></p></div>
+    <div class="card"><span class="kicker">Area 2 · about a fifth of the exam</span><h4>Relational data on Azure</h4><p>Relational ideas, normalisation, SQL statements, database objects, the Azure SQL family and open-source databases on Azure.</p><p class="muted">Practised in M2, M3, N4 · Learn path: <a href="https://learn.microsoft.com/en-us/training/paths/azure-data-fundamentals-explore-relational-data/" target="_blank" rel="noopener">Explore relational data in Azure</a></p></div>
+    <div class="card"><span class="kicker">Area 3 · the smallest area</span><h4>Non-relational data on Azure</h4><p>Azure Blob, File and Table storage, and Azure Cosmos DB: its use cases and its APIs.</p><p class="muted">Practised in M4, M5 · Learn path: <a href="https://learn.microsoft.com/en-us/training/paths/azure-data-fundamentals-explore-non-relational-data/" target="_blank" rel="noopener">Explore non-relational data in Azure</a></p></div>
+    <div class="card"><span class="kicker">Area 4 · about a quarter of the exam</span><h4>Analytics workloads on Azure</h4><p>Ingestion and processing, analytical stores, Fabric and Databricks, batch vs streaming, real-time services, and Power BI.</p><p class="muted">Practised in M6, N1, N2, N3, P1, P2 · Learn path: <a href="https://learn.microsoft.com/en-us/training/paths/azure-data-fundamentals-explore-data-warehouse-analytics/" target="_blank" rel="noopener">Explore data analytics in Azure</a></p></div>
+  </div>
+  <p class="muted">Weightings are approximate. The study guide gives the current percentage ranges.</p>
+
+  <h2>Area 1 · Core data concepts</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Skill in the outline</th><th>Project</th><th>What you do (and so can explain)</th></tr></thead>
+      <tbody>
+        <tr><td>Describe features of structured, semi-structured and unstructured data</td><td><a href="../projects/mini-01-data-shapes.html">M1</a></td><td>Classify ShopNest's CSV, nested JSON and review text, and flatten JSON into a table to see what is lost.</td></tr>
+        <tr><td>Describe common formats for data files</td><td><a href="../projects/mini-01-data-shapes.html">M1</a></td><td>Write the same 50,000 orders as CSV, JSON Lines and Parquet; compare size and read speed. Avro and ORC are covered in the concept cards.</td></tr>
+        <tr><td>Describe types of databases</td><td><a href="../projects/mini-02-enrolment-db.html">M2</a>, M5</td><td>Build a relational database in M2; store documents in Cosmos DB in M5. M5 also compares key-value, column-family and graph stores.</td></tr>
+        <tr><td>Describe features of transactional workloads</td><td><a href="../projects/mini-01-data-shapes.html">M1</a>, <a href="../projects/mini-02-enrolment-db.html">M2</a></td><td>Look up one order by key (M1). Run an all-or-nothing transaction and watch it roll back (M2): the A in ACID.</td></tr>
+        <tr><td>Describe features of analytical workloads</td><td><a href="../projects/mini-01-data-shapes.html">M1</a>, M6, N2</td><td>Aggregate every row by category (M1), model a star schema (M6), and query history at scale in a lakehouse (N2).</td></tr>
+        <tr><td>Describe responsibilities for database administrators, data engineers and data analysts</td><td>All</td><td>Every project card names the role you play. See <a href="story.html">the story</a>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="checklist" id="area1">
+    <li>I can give one example of each data shape, and say which file format suits analytics and why.</li>
+    <li>I can explain OLTP vs OLAP with a ShopNest example of each.</li>
+    <li>I can describe what a DBA, a data engineer and a data analyst each do in a day.</li>
+  </ul>
+
+  <h2>Area 2 · Relational data on Azure</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Skill in the outline</th><th>Project</th><th>What you do (and so can explain)</th></tr></thead>
+      <tbody>
+        <tr><td>Identify features of relational data</td><td><a href="../projects/mini-02-enrolment-db.html">M2</a></td><td>Design five tables with primary keys, foreign keys and one-to-many relationships.</td></tr>
+        <tr><td>Describe normalisation and why it is used</td><td><a href="../projects/mini-02-enrolment-db.html">M2</a></td><td>Find the update anomalies in BrightPath's spreadsheet (two fees for one course, a duplicate row) and remove them by normalising.</td></tr>
+        <tr><td>Identify common SQL statements (DDL, DML, DQL)</td><td><a href="../projects/mini-02-enrolment-db.html">M2</a>, M3</td><td>Write <code>CREATE</code>, <code>INSERT</code>, <code>UPDATE</code>, <code>SELECT</code> with joins, <code>GROUP BY</code> and <code>HAVING</code>; in M3, <code>GRANT</code> and T-SQL.</td></tr>
+        <tr><td>Identify common database objects (views, stored procedures, indexes)</td><td><a href="../projects/mini-02-enrolment-db.html">M2</a>, M3</td><td>Create two views and two indexes and read a query plan (M2); add a stored procedure in Azure SQL (M3).</td></tr>
+        <tr><td>Describe the Azure SQL family: Azure SQL Database, Azure SQL Managed Instance, SQL Server on Azure VMs</td><td>M3</td><td>Deploy Azure SQL Database (free offer) and compare all three on control, compatibility and management effort (IaaS vs PaaS).</td></tr>
+        <tr><td>Identify Azure services for open-source databases (PostgreSQL, MySQL)</td><td>M3</td><td>Run the same schema's differences side by side, and learn when a team would choose Azure Database for PostgreSQL or MySQL.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="checklist" id="area2">
+    <li>I can explain normalisation using an update anomaly as the example.</li>
+    <li>I can sort SQL statements into DDL, DML and DQL, and say what a view, an index and a stored procedure are for.</li>
+    <li>I can choose between SQL Database, Managed Instance and SQL Server on a VM for a given scenario.</li>
+  </ul>
+
+  <h2>Area 3 · Non-relational data on Azure</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Skill in the outline</th><th>Project</th><th>What you do (and so can explain)</th></tr></thead>
+      <tbody>
+        <tr><td>Describe Azure Blob storage</td><td>M4</td><td>Upload ShopNest images and exports to containers, move them between hot, cool and archive tiers, and share one with a time-limited SAS link.</td></tr>
+        <tr><td>Describe Azure File storage</td><td>M4</td><td>Mount a file share for the warehouse team and compare it with a Blob container.</td></tr>
+        <tr><td>Describe Azure Table storage</td><td>M4</td><td>Store delivery-pincode lookups as key-value entities with a partition key and row key.</td></tr>
+        <tr><td>Data Lake Storage Gen2 (the hierarchical namespace that analytics builds on)</td><td>M4, N1</td><td>Organise raw, cleaned and curated folders in a data lake, then let a pipeline use them.</td></tr>
+        <tr><td>Identify use cases for Azure Cosmos DB</td><td>M5</td><td>Store job posts and learner profiles whose fields vary, with global, low-latency reads.</td></tr>
+        <tr><td>Describe Azure Cosmos DB APIs</td><td>M5</td><td>Build on the NoSQL API, then compare MongoDB, PostgreSQL, Apache Cassandra, Apache Gremlin and Table: which team picks which, and why.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="checklist" id="area3">
+    <li>I can say when to use Blob, Files, Table storage or a data lake.</li>
+    <li>I can explain a partition key and a request unit (RU) in one sentence each.</li>
+    <li>I can match each Cosmos DB API to the kind of team or app that would choose it.</li>
+  </ul>
+
+  <h2>Area 4 · Analytics workloads on Azure</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Skill in the outline</th><th>Project</th><th>What you do (and so can explain)</th></tr></thead>
+      <tbody>
+        <tr><td>Describe considerations for data ingestion and processing</td><td>N1</td><td>Build a Data Factory pipeline with a schedule trigger: extract, load, transform (ELT vs ETL).</td></tr>
+        <tr><td>Describe options for analytical data stores (data warehouse, data lake, lakehouse)</td><td>N2, P1</td><td>Create a Fabric lakehouse with Delta tables, then compare it with a warehouse for the same questions.</td></tr>
+        <tr><td>Describe Microsoft cloud services for large-scale analytics (Microsoft Fabric, Azure Databricks)</td><td>N2</td><td>Run a Spark notebook in Fabric; a comparison card explains where Azure Databricks fits.</td></tr>
+        <tr><td>Describe the difference between batch and streaming data</td><td>M1, N3</td><td>Process a daily file (batch) and a live event stream (streaming) for the same ShopNest orders.</td></tr>
+        <tr><td>Identify Microsoft cloud services for real-time analytics</td><td>N3</td><td>Stream orders through Event Hubs into Fabric Real-Time Intelligence and query them with KQL; compare with Azure Stream Analytics.</td></tr>
+        <tr><td>Identify capabilities of Power BI</td><td>M6</td><td>Go from Power BI Desktop to a published report and dashboard in the Power BI service.</td></tr>
+        <tr><td>Describe features of data models in Power BI</td><td>M6, P1</td><td>Model facts and dimensions in a star schema, set relationships and write DAX measures.</td></tr>
+        <tr><td>Identify appropriate visualisations for data</td><td>M6</td><td>Pick a visual per business question (trend, comparison, share, detail) and justify it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="checklist" id="area4">
+    <li>I can describe the journey ingest → store → process → model → visualise, with the Azure service for each step.</li>
+    <li>I can explain data warehouse vs data lake vs lakehouse.</li>
+    <li>I can explain batch vs streaming and name a real-time service on Azure.</li>
+    <li>I can describe a star schema and choose a visual for a given question.</li>
+  </ul>
+
+  <h2>A study plan that fits around college or work</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Week</th><th>Microsoft Learn</th><th>Build</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Core data concepts path</td><td>Setup S0–S5, M1</td></tr>
+        <tr><td>2</td><td>Relational data path</td><td>M2, M3</td></tr>
+        <tr><td>3</td><td>Non-relational data path</td><td>M4, M5</td></tr>
+        <tr><td>4</td><td>Data analytics path</td><td>M6, then N1 or N2 if time allows</td></tr>
+        <tr><td>5</td><td>The free practice assessment on the <a href="https://learn.microsoft.com/en-us/credentials/certifications/azure-data-fundamentals/" target="_blank" rel="noopener">DP-900 page</a> (<b>Practice for the exam</b>); repeat it until you pass comfortably</td><td>Redo the Quick checks of every project; fill the gaps this map shows</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Beyond DP-900: where each project leads</h2>
+  <p>DP-900 is a fundamentals exam. The minor and major projects go deeper, into the skills of the role-based certifications that usually follow it. Microsoft retires and renames role-based exams, so check the <a href="https://learn.microsoft.com/en-us/credentials/browse/?credential_types=certification" target="_blank" rel="noopener">certification catalogue</a> for what is current.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Next certification</th><th>Role</th><th>Projects that build towards it</th></tr></thead>
+      <tbody>
+        <tr><td><strong>PL-300</strong> Power BI Data Analyst</td><td>Data analyst</td><td>M6, P1 (semantic model, DAX, row-level security)</td></tr>
+        <tr><td><strong>DP-600</strong> Fabric Analytics Engineer</td><td>Analytics engineer</td><td>N2, P1 (lakehouse, warehouse, semantic models)</td></tr>
+        <tr><td><strong>DP-700</strong> Fabric Data Engineer</td><td>Data engineer</td><td>N1, N2, N3, P1, P2 (pipelines, Spark, real-time intelligence)</td></tr>
+        <tr><td><strong>DP-300</strong> Azure Database Administrator</td><td>Database administrator</td><td>M3, N4, P2 (Azure SQL, security, performance)</td></tr>
+        <tr><td><strong>DP-420</strong> Cosmos DB Developer</td><td>Developer</td><td>M5 (partitioning, request units, SDK)</td></tr>
+        <tr><td><strong>AI-901 / AI-103</strong></td><td>AI engineer</td><td>Continue with the sister <em>AI Projects Handbook</em>: the data you shape here is what AI apps read.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout tip">
+    <span class="title">Free exam vouchers</span>
+    Microsoft often runs events (Virtual Training Days, Cloud Skills Challenges and student offers) that include a free or discounted fundamentals exam. Search the <a href="https://learn.microsoft.com/en-us/credentials/certifications/azure-data-fundamentals/" target="_blank" rel="noopener">DP-900 page</a> and Microsoft Learn events before you pay. Offers change, so check what is running when you are ready.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

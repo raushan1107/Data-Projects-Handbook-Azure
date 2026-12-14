@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M1 · Data Shapes Explorer · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Explore structured, semi-structured and unstructured data, compare CSV, JSON and Parquet, and see OLTP vs OLAP workloads with Python, pandas and Streamlit. DP-900 core data concepts, step by step.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="mini-01">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Mini project · M1</p>
+  <h1>Data Shapes Explorer</h1>
+  <p class="lead">Your first data project: open an online store's raw export and find out what you are really dealing with. You will sort the files into the three shapes of data, store the same 50,000 orders in three formats and race them, and ask the data both a transactional and an analytical question. Everything runs on your laptop, for ₹0.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>1.5 hours</span></div>
+    <div><b>Level</b><span>Beginner</span></div>
+    <div><b>Azure cost</b><span>₹0 (runs locally)</span></div>
+    <div><b>Industry</b><span>E-commerce</span></div>
+    <div><b>Role</b><span>Data analyst</span></div>
+    <div><b>DP-900</b><span>Core data concepts</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Kunal, Operations Lead, ShopNest</span>
+    "Three different vendors set up our systems, and each exports data its own way. I've zipped up last year's orders, our product catalogue and a folder of customer reviews. My boss wants to know whether we need a database, a data warehouse, or ‘one of those data lakes’. Before we spend anything, can you tell us what we actually have, and how we should store it?"
+  </div>
+  <p><strong>Raushan's note:</strong> "Never pick a database before you've looked at the data. Today you're an analyst: classify every file, find out which format is best for which job, and show Kunal, with numbers, that day-to-day operations and reporting want different things. That one idea drives every design decision in the rest of this handbook."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>A script that generates ShopNest's export: <strong>50,000 orders</strong> (CSV), <strong>20 products</strong> (nested JSON) and <strong>12 reviews</strong> (text files)</li>
+        <li>A classifier that labels each file <strong>structured</strong>, <strong>semi-structured</strong> or <strong>unstructured</strong>, and says why</li>
+        <li>A <strong>format race</strong>: the same orders as CSV, JSON Lines and Parquet, compared on size and read speed</li>
+        <li>A <strong>column race</strong> that shows why analytics prefers column-based storage</li>
+        <li>An <strong>OLTP vs OLAP</strong> tab: one order by ID, versus revenue across all orders</li>
+        <li>A tab that <strong>flattens nested JSON</strong> into a table and counts the empty cells it creates</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I profiled an online store's raw export and classified it into structured, semi-structured and unstructured data. I converted 50,000 orders from CSV to Parquet, which made the file about five times smaller, and showed that reading three columns from Parquet was several times faster than from CSV, because Parquet stores data by column. I used the same data to contrast a transactional lookup with an analytical aggregate, which is why operational databases and analytical stores are designed differently."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <p>This project covers the first DP-900 skill area. If these terms are new, work through the Microsoft Learn modules first (about 45 minutes), then come back and see every idea working.</p>
+  <div class="learn-links">
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-core-data-concepts/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore core data concepts</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-roles-responsibilities-world-of-data/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore data roles and services</a>
+    <a class="ms" href="https://parquet.apache.org/docs/overview/" target="_blank" rel="noopener"><b>Apache Parquet</b>What Parquet is and how it stores data</a>
+    <a class="ms" href="https://pandas.pydata.org/docs/user_guide/io.html" target="_blank" rel="noopener"><b>pandas docs</b>Reading and writing CSV, JSON and Parquet</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: M1 build-along</a>
+  </div>
+
+  <h3>The five ideas this project is built on</h3>
+  <div class="grid">
+    <div class="card"><h4>1 · Three shapes of data</h4><p><strong>Structured</strong>: fixed columns, every row alike (a table of orders). <strong>Semi-structured</strong>: self-describing fields that can nest and vary (JSON). <strong>Unstructured</strong>: no fields at all (text, images, audio). The shape decides where data can live.</p></div>
+    <div class="card"><h4>2 · File formats</h4><p><strong>CSV</strong>: plain-text rows, readable anywhere, no data types. <strong>JSON</strong>: nested and flexible. <strong>Avro</strong>: row-based binary with its schema inside, good for streams. <strong>Parquet</strong> and <strong>ORC</strong>: column-based binary, compressed, built for analytics.</p></div>
+    <div class="card"><h4>3 · Row vs column storage</h4><p>Row formats keep each record together: great for writing or reading whole records. Column formats keep each column together: a query that needs 3 of 10 columns reads only those 3, and similar values compress well.</p></div>
+    <div class="card"><h4>4 · Transactional vs analytical</h4><p><strong>OLTP</strong> (transactional): many small reads and writes of single records, which must be fast and correct, like placing or tracking an order. <strong>OLAP</strong> (analytical): fewer, bigger queries that scan many rows to summarise them, like revenue by category.</p></div>
+    <div class="card"><h4>5 · Data roles</h4><p>A <strong>data analyst</strong> explores and explains data (you, today). A <strong>data engineer</strong> builds the pipelines and stores. A <strong>database administrator</strong> runs and protects the databases. Small teams wear all three hats.</p></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Python 3.12</strong></td><td>The language for everything</td><td>The everyday language of data work</td></tr>
+        <tr><td><strong>pandas</strong> 2.x</td><td>Reads and writes tables, groups and sums</td><td>The standard Python library for tabular data. What you learn transfers directly to Spark DataFrames in N2.</td></tr>
+        <tr><td><strong>PyArrow</strong></td><td>The engine pandas uses to read and write Parquet</td><td>The reference implementation of Apache Arrow and Parquet in Python</td></tr>
+        <tr><td><strong>Streamlit</strong></td><td>The explorer web page</td><td>A web UI with tables, charts and tabs in pure Python, with no HTML or JavaScript</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>Python, Git and VS Code are installed. If not, follow <a href="../setup/tools.html">S2 · Install your tools</a>.</li>
+    <li>(Optional) The <strong>Rainbow CSV</strong> extension is installed in VS Code, which makes <code>orders.csv</code> easier to read.</li>
+    <li>You have a GitHub account, for publishing at the end. If not, see <a href="../setup/accounts.html">S1 · Create your accounts</a>.</li>
+    <li>No Azure needed for this project.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <p>Before writing code, see how the data moves. Press <b>Play</b> to follow ShopNest's export from raw files to the explorer page.</p>
+
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow ShopNest's export through the project.">
+    <svg viewBox="0 0 920 380" role="img" aria-label="Architecture: make_data.py writes raw files, shapes.py classifies and converts them, app.py shows the results in the browser">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+
+      <rect class="zone" x="10" y="20" width="900" height="345" rx="14"/><text class="zone-label" x="26" y="42">Your laptop · no cloud needed</text>
+
+      <g class="node local" id="a-make"><rect x="30" y="70" width="160" height="70" rx="12"/><text x="110" y="100" text-anchor="middle">🏭 make_data.py</text><text class="sub" x="110" y="120" text-anchor="middle">ShopNest's export</text></g>
+
+      <g class="node" id="a-csv"><rect x="240" y="60" width="190" height="50" rx="10"/><text x="335" y="82" text-anchor="middle">📄 orders.csv</text><text class="sub" x="335" y="99" text-anchor="middle">structured · 50,000 rows</text></g>
+      <g class="node" id="a-json"><rect x="240" y="120" width="190" height="50" rx="10"/><text x="335" y="142" text-anchor="middle">🧩 products.json</text><text class="sub" x="335" y="159" text-anchor="middle">semi-structured · nested</text></g>
+      <g class="node" id="a-txt"><rect x="240" y="180" width="190" height="50" rx="10"/><text x="335" y="202" text-anchor="middle">💬 reviews/*.txt</text><text class="sub" x="335" y="219" text-anchor="middle">unstructured · free text</text></g>
+
+      <g class="node local" id="a-shapes"><rect x="480" y="100" width="170" height="90" rx="12"/><text x="565" y="135" text-anchor="middle">🧠 shapes.py</text><text class="sub" x="565" y="155" text-anchor="middle">classify · convert · race</text><text class="sub" x="565" y="172" text-anchor="middle">query · flatten</text></g>
+
+      <g class="node" id="a-conv"><rect x="480" y="260" width="170" height="80" rx="10"/><text x="565" y="290" text-anchor="middle">📦 data/converted/</text><text class="sub" x="565" y="310" text-anchor="middle">orders.jsonl</text><text class="sub" x="565" y="326" text-anchor="middle">orders.parquet</text></g>
+
+      <g class="node local" id="a-app"><rect x="700" y="100" width="190" height="90" rx="12"/><text x="795" y="135" text-anchor="middle">🖥️ app.py</text><text class="sub" x="795" y="155" text-anchor="middle">Streamlit, four tabs</text><text class="sub" x="795" y="172" text-anchor="middle">localhost:8501</text></g>
+
+      <path class="link" id="l-mc" d="M190,95 L240,85"/>
+      <path class="link" id="l-mj" d="M190,110 L240,145"/>
+      <path class="link" id="l-mt" d="M190,125 C215,160 215,200 240,205"/>
+      <path class="link" id="l-cs" d="M430,85 C455,85 455,125 480,130"/>
+      <path class="link" id="l-js" d="M430,145 L480,145"/>
+      <path class="link" id="l-ts" d="M430,205 C455,205 455,170 480,165"/>
+      <path class="link" id="l-sc" d="M565,190 L565,260"/>
+      <path class="link" id="l-cs2" d="M600,260 L600,190"/>
+      <path class="link" id="l-sa" d="M650,145 L700,145"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["a-make","l-mc","l-mj","l-mt","a-csv","a-json","a-txt"],"text":"<b>make_data.py</b> creates ShopNest's export with a fixed random seed, so your files match the handbook exactly: one file of each shape."},
+        {"on":["a-csv","a-json","a-txt","l-cs","l-js","l-ts","a-shapes"],"text":"<b>shapes.py</b> looks at each file and labels its shape. The format tells you a lot: CSV has fixed columns, JSON describes itself, text has no fields at all."},
+        {"on":["a-shapes","l-sc","a-conv"],"text":"It converts the 50,000 orders into <b>JSON Lines</b> (one JSON document per line) and <b>Parquet</b> (column-based and compressed), then times reading each one back."},
+        {"on":["a-conv","l-cs2","a-shapes"],"text":"For the <b>column race</b> it reads just 3 of the 10 columns. Parquet reads only those columns from disk; CSV still has to scan every line."},
+        {"on":["a-shapes","l-sa","a-app"],"text":"<b>app.py</b> calls the same functions and shows the results as tables and charts: the three shapes, the race, OLTP vs OLAP, and flattened JSON."}
+      ]
+    </script>
+    <figcaption>M1 architecture. Green outline: your code. Grey: data files.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Where the data comes from</td><td><strong>Generated</strong> by a seeded script</td><td>A public dataset (Kaggle); real company data</td><td>Generated data is fictional, so it is safe to share in screenshots, and the fixed seed makes your numbers match the handbook. Real data would raise privacy questions in your first project.</td></tr>
+        <tr><td>Processing engine</td><td><strong>pandas</strong> on one laptop</td><td>Apache Spark; a database</td><td>50,000 rows (about 3.5 MB) fit easily in memory. Spark spreads work across many machines, which only pays off at gigabytes and above: you will use it in N2. A database is the next project.</td></tr>
+        <tr><td>Analytical file format</td><td><strong>Parquet</strong></td><td>ORC; Avro; keep CSV</td><td>Parquet is the most widely supported columnar format, and it is what Delta tables in Fabric and Databricks are built on. ORC is similar but mostly used in the Hadoop/Hive world. Avro is row-based, which suits streaming and write-heavy jobs.</td></tr>
+        <tr><td>Semi-structured variant</td><td><strong>JSON Lines</strong> for orders</td><td>One big JSON array</td><td>One document per line can be appended and read in streams without loading the whole file. Many big-data tools expect it.</td></tr>
+        <tr><td>How we time the race</td><td><strong>Warm-up run, then best of 3</strong></td><td>Time one run</td><td>The first read pays one-off costs, such as loading the Parquet library. Timing only that would make Parquet look slow and teach the wrong lesson.</td></tr>
+        <tr><td>User interface</td><td><strong>Streamlit</strong></td><td>A Jupyter notebook; a Power BI report</td><td>A small app is easy to show in an interview and to put on GitHub with a screenshot. Notebooks come in N2, and Power BI in M6.</td></tr>
+        <tr><td>Code layout</td><td><strong>Logic in <code>shapes.py</code>, UI in <code>app.py</code></strong></td><td>Everything in one file</td><td>The terminal script and the web page call the same functions, and you can test the logic without a browser.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <p>The finished project looks like this:</p>
+  <pre data-file="Project structure" data-nocopy><code>shopnest-data-shapes/
+├── .gitignore            ← tells Git what to skip (including generated data)
+├── AGENTS.md             ← notes for AI coding assistants
+├── README.md             ← your project's front page on GitHub
+├── requirements.txt      ← the libraries to install
+├── shapes.py             ← all the data logic
+├── make_data.py          ← generates the export and prints the race
+├── app.py                ← the Streamlit explorer
+└── data/                 ← created by make_data.py (never committed)
+    ├── raw/              ← orders.csv · products.json · reviews/*.txt
+    └── converted/        ← orders.jsonl · orders.parquet</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the project folder and open it in VS Code.</strong>
+      Create a folder named <code>shopnest-data-shapes</code> somewhere easy to find, for example <code>Documents\projects\</code>. In VS Code: <b>File → Open Folder</b> → select it. If asked “Do you trust the authors?”, select <b>Yes</b>. Then open a terminal: <b>View → Terminal</b>.
+      <div class="you-should-see">a terminal at the bottom of VS Code whose path ends in <code>shopnest-data-shapes</code>.</div>
+    </li>
+
+    <li><strong>Create and activate a virtual environment.</strong> This gives the project its own private set of libraries.
+      <div class="tabs" data-remember>
+        <div class="tab-bar"><button data-tab="win">Windows</button><button data-tab="mac">macOS</button></div>
+        <div class="tab-panel" data-tab="win">
+          <pre data-shell="Terminal (Windows PowerShell)"><code class="lang-sh">python -m venv .venv
+.venv\Scripts\Activate.ps1</code></pre>
+          <p>If you see <em>“running scripts is disabled on this system”</em>, run this once, then try the activate command again:</p>
+          <pre data-shell="Terminal (Windows PowerShell)"><code class="lang-sh">Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned</code></pre>
+        </div>
+        <div class="tab-panel" data-tab="mac">
+          <pre data-shell="Terminal (macOS)"><code class="lang-sh">python3 -m venv .venv
+source .venv/bin/activate</code></pre>
+        </div>
+      </div>
+      <div class="you-should-see"><code>(.venv)</code> at the start of the terminal prompt. Activate again every time you open a new terminal for this project.</div>
+      <p class="muted">VS Code may ask “We noticed a new environment… select it for the workspace?”. Select <b>Yes</b>, so the editor uses the same Python.</p>
+    </li>
+
+    <li><strong>List and install the libraries.</strong> Create a file named <code>requirements.txt</code> containing:
+      <pre data-file="requirements.txt"><code><!--code:mini-01-data-shapes/requirements.txt-->pandas&gt;=2.2,&lt;3
+pyarrow&gt;=17
+streamlit&gt;=1.50,&lt;2<!--/code--></code></pre>
+      Then install:
+      <pre data-shell="Terminal (with .venv active)"><code class="lang-sh">pip install -r requirements.txt</code></pre>
+      <div class="you-should-see"><code>Successfully installed … pandas-2.x … pyarrow-… streamlit-1.x …</code> after a minute or two.</div>
+      <p class="muted"><code>&gt;=2.2,&lt;3</code> means “version 2.2 or newer, but not 3”, which protects you from a future major release that could change how things work. PyArrow releases a new major version every few months without breaking what we use, so it only has a minimum.</p>
+    </li>
+
+    <li><strong>Create <code>.gitignore</code>.</strong> It tells Git which files never to upload. Notice <code>data/</code>: generated data is never committed, because anyone can recreate it with one command, and large data files don't belong in Git.
+      <pre data-file=".gitignore"><code><!--code:mini-01-data-shapes/.gitignore--># Secrets - never commit (no secrets in M1 yet, but build the habit)
+.env
+
+# Generated data - anyone can recreate it with: python make_data.py
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write the data logic: <code>shapes.py</code>.</strong> This is the heart of the project. Type it yourself if you can, because typing is how it sticks. The <a href="#understand">walkthrough</a> explains each part.
+      <pre data-file="shapes.py"><code class="lang-py"><!--code:mini-01-data-shapes/shapes.py-->"""
+shapes.py - the "data brain" of the Data Shapes Explorer.
+
+Everything here is plain Python + pandas, so you can test it on its own,
+reuse it in a notebook, or call it from another app. The web page (app.py)
+only displays what these functions return.
+
+What this file teaches (DP-900, "Describe core data concepts"):
+  1. The three shapes of data: structured, semi-structured, unstructured
+  2. Common file formats: CSV, JSON / JSON Lines, Parquet
+  3. Row-based vs column-based storage, and why analytics prefers columns
+  4. Transactional (OLTP) vs analytical (OLAP) workloads
+"""
+
+import json
+import random
+import time
+from datetime import date, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+HERE = Path(__file__).parent
+DATA = HERE / "data"          # the generated ShopNest export lives here
+RAW = DATA / "raw"            # what ShopNest "sent us": csv, json, txt
+OUT = DATA / "converted"      # what we produce: jsonl, parquet
+
+# ---------------------------------------------------------------------------
+# 1. A small, realistic ShopNest catalogue (fictional)
+# ---------------------------------------------------------------------------
+PRODUCTS = [
+    # id,    name,                          category,   price, attributes (vary by product!)
+    ("P001", "Cast Iron Tawa 28 cm",         "Kitchen",   899, {"material": "cast iron", "diameter_cm": 28}),
+    ("P002", "Copper Water Bottle 1 L",      "Kitchen",   749, {"material": "copper", "capacity_l": 1.0}),
+    ("P003", "Glass Storage Jar Set of 3",   "Kitchen",   549, {"material": "glass", "pieces": 3}),
+    ("P004", "Steel Pressure Cooker 5 L",    "Kitchen",  2199, {"material": "stainless steel", "capacity_l": 5.0}),
+    ("P005", "Non-stick Kadai 24 cm",        "Kitchen",  1149, {"material": "aluminium", "coating": "ceramic"}),
+    ("P006", "Bamboo Chopping Board",        "Kitchen",   399, {"material": "bamboo"}),
+    ("P007", "Microfibre Cloths Pack of 6",  "Cleaning",  299, {"pieces": 6, "colour": "assorted"}),
+    ("P008", "Spin Mop with Bucket",         "Cleaning", 1299, {"bucket_l": 8}),
+    ("P009", "Toilet Brush with Holder",     "Cleaning",  249, {"colour": "white"}),
+    ("P010", "Laundry Basket Foldable",      "Cleaning",  599, {"capacity_l": 45, "colour": "grey"}),
+    ("P011", "Cotton Bedsheet Double",       "Bedroom",  1099, {"material": "cotton", "thread_count": 210}),
+    ("P012", "Memory Foam Pillow",           "Bedroom",  1499, {"material": "memory foam"}),
+    ("P013", "Blackout Curtains 7 ft",       "Bedroom",  1399, {"length_ft": 7, "panels": 2}),
+    ("P014", "Wooden Bedside Lamp",          "Bedroom",   999, {"material": "sheesham wood", "bulb": "E27"}),
+    ("P015", "Ceramic Dinner Set 18 pc",     "Dining",   2499, {"material": "ceramic", "pieces": 18}),
+    ("P016", "Steel Thali Set of 4",         "Dining",   1299, {"material": "stainless steel", "pieces": 4}),
+    ("P017", "Glass Tumblers Set of 6",      "Dining",    449, {"material": "glass", "pieces": 6}),
+    ("P018", "Cotton Table Runner",          "Dining",    349, {"material": "cotton", "length_cm": 180}),
+    ("P019", "LED Desk Lamp",                "Decor",    1199, {"wattage": 6, "colour_modes": 3}),
+    ("P020", "Indoor Plant Pot Set",         "Decor",     699, {"material": "ceramic", "pieces": 3}),
+]
+CITIES = ["Noida", "Delhi", "Gurugram", "Mumbai", "Pune", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Jaipur"]
+PAYMENTS = ["UPI", "UPI", "UPI", "Card", "Card", "Cash on delivery", "Net banking"]  # UPI is most common
+STATUSES = ["Delivered"] * 8 + ["Returned", "Cancelled"]
+
+REVIEWS = [
+    "The cast iron tawa is heavy and heats evenly. Dosas come out crisp. Needs seasoning before first use.",
+    "Copper bottle looks beautiful but the lid started leaking after two weeks. Asked for a replacement.",
+    "Spin mop works well on tiles. The bucket wheel feels a little weak.",
+    "Delivery was late by four days and nobody informed me. Product itself is fine.",
+    "Bedsheet colour faded after the first wash. Not happy with the quality for this price.",
+    "Dinner set arrived with one cracked plate. Support replaced it within a week, good service.",
+    "Memory foam pillow helped my neck pain. Smells a bit at first, airing it out fixed that.",
+    "LED desk lamp is bright and the three colour modes are useful for studying late.",
+    "Pressure cooker whistle is loud but it cooks rajma quickly. Value for money.",
+    "Glass jars are thinner than they look in the photos. One broke while washing.",
+    "Laundry basket folds flat, very handy in a small flat. Good buy.",
+    "Plant pots are cute, but the drainage hole is too small for my money plant.",
+]
+
+
+# ---------------------------------------------------------------------------
+# 2. Generate the ShopNest export: one file of each shape
+# ---------------------------------------------------------------------------
+def make_dataset(n_orders: int = 50_000, seed: int = 7) -&gt; dict:
+    """Create data/raw/ with orders.csv, products.json and reviews/*.txt.
+
+    A fixed seed makes the 'random' data identical on every laptop, so your
+    numbers match the handbook's screenshots.
+    """
+    rng = random.Random(seed)
+    RAW.mkdir(parents=True, exist_ok=True)
+    (RAW / "reviews").mkdir(exist_ok=True)
+
+    # --- structured: one row per order line, same columns every time ---------
+    start = date(2026, 1, 1)
+    rows = []
+    for i in range(1, n_orders + 1):
+        pid, _name, category, price, _attrs = rng.choice(PRODUCTS)
+        rows.append({
+            "order_id": f"SN{100000 + i}",
+            "order_date": (start + timedelta(days=rng.randrange(0, 365))).isoformat(),
+            "customer_id": f"C{rng.randrange(1, 8001):05d}",
+            "city": rng.choice(CITIES),
+            "product_id": pid,
+            "category": category,
+            "quantity": rng.choice([1, 1, 1, 1, 2, 2, 3]),
+            "unit_price_inr": price,
+            "payment_method": rng.choice(PAYMENTS),
+            "status": rng.choice(STATUSES),
+        })
+    pd.DataFrame(rows).to_csv(RAW / "orders.csv", index=False)
+
+    # --- semi-structured: nested JSON, and not every product has the same keys
+    products = []
+    for pid, name, category, price, attrs in PRODUCTS:
+        doc = {"product_id": pid, "name": name, "category": category, "price_inr": price,
+               "attributes": attrs, "tags": [category.lower()] + [w.lower() for w in name.split()[:2]]}
+        if rng.random() &lt; 0.5:  # only some products have size/stock variants
+            doc["variants"] = [{"sku": f"{pid}-{s}", "size": s, "stock": rng.randrange(0, 200)}
+                               for s in ("S", "M", "L")]
+        products.append(doc)
+    (RAW / "products.json").write_text(json.dumps(products, indent=2), encoding="utf-8")
+
+    # --- unstructured: free text, no columns at all ---------------------------
+    for n, text in enumerate(REVIEWS, start=1):
+        (RAW / "reviews" / f"review_{n:02d}.txt").write_text(text + "\n", encoding="utf-8")
+
+    return {"orders": len(rows), "products": len(products), "reviews": len(REVIEWS)}
+
+
+# ---------------------------------------------------------------------------
+# 3. Which shape is this file?
+# ---------------------------------------------------------------------------
+SHAPES = {
+    ".csv": ("Structured", "Rows and columns with a fixed schema: every row has the same fields."),
+    ".parquet": ("Structured", "A fixed schema stored column by column, with data types built in."),
+    ".json": ("Semi-structured", "Self-describing fields that can nest and can differ between records."),
+    ".jsonl": ("Semi-structured", "One JSON document per line: easy to append and to stream."),
+    ".txt": ("Unstructured", "No schema at all: meaning is in the words, not in fields."),
+    ".png": ("Unstructured", "Binary pixels: needs AI or a human to extract meaning."),
+}
+
+
+def classify(path: Path) -&gt; tuple[str, str]:
+    """Return (shape, reason) for a file, based on its format."""
+    return SHAPES.get(path.suffix.lower(), ("Unknown", "Not a format this explorer knows."))
+
+
+def list_raw_files() -&gt; list[dict]:
+    """Every file ShopNest sent, with its shape and size."""
+    files = []
+    for path in sorted(RAW.rglob("*")):
+        if path.is_file():
+            shape, reason = classify(path)
+            files.append({"file": str(path.relative_to(DATA)).replace("\\", "/"), "shape": shape,
+                          "size_kb": round(path.stat().st_size / 1024, 1), "why": reason})
+    return files
+
+
+# ---------------------------------------------------------------------------
+# 4. Convert the same orders into three formats and race them
+# ---------------------------------------------------------------------------
+def _timed(fn, repeats: int = 3):
+    """Run fn() and return (result, fastest time in milliseconds).
+
+    We run it once untimed first (a warm-up), because the first call also pays
+    one-off costs such as loading a library. Then we keep the best of a few
+    runs, so a busy laptop doesn't distort the race.
+    """
+    result = fn()
+    best = float("inf")
+    for _ in range(repeats):
+        t0 = time.perf_counter()
+        result = fn()
+        best = min(best, time.perf_counter() - t0)
+    return result, round(best * 1000, 1)
+
+
+def convert_orders() -&gt; pd.DataFrame:
+    """Write orders as JSON Lines and Parquet next to the original CSV.
+
+    Returns one row per format: file size and how long a full read takes.
+    """
+    OUT.mkdir(parents=True, exist_ok=True)
+    orders = pd.read_csv(RAW / "orders.csv")
+    orders.to_json(OUT / "orders.jsonl", orient="records", lines=True)
+    orders.to_parquet(OUT / "orders.parquet", index=False)  # columnar + compressed (snappy)
+
+    readers = {
+        "CSV": (RAW / "orders.csv", lambda p: pd.read_csv(p)),
+        "JSON Lines": (OUT / "orders.jsonl", lambda p: pd.read_json(p, lines=True)),
+        "Parquet": (OUT / "orders.parquet", lambda p: pd.read_parquet(p)),
+    }
+    results = []
+    for fmt, (path, read) in readers.items():
+        _, ms = _timed(lambda: read(path))
+        results.append({"format": fmt, "file": path.name,
+                        "size_kb": round(path.stat().st_size / 1024, 1), "full_read_ms": ms})
+    return pd.DataFrame(results)
+
+
+def column_read_race(columns=("category", "quantity", "unit_price_inr")) -&gt; pd.DataFrame:
+    """Read only a few columns. Parquet can skip the others; CSV can't.
+
+    This is the heart of 'columnar storage': analytics usually needs a few
+    columns from many rows, so a format that stores columns together wins.
+    """
+    cols = list(columns)
+    _, csv_ms = _timed(lambda: pd.read_csv(RAW / "orders.csv", usecols=cols))
+    _, pq_ms = _timed(lambda: pd.read_parquet(OUT / "orders.parquet", columns=cols))
+    return pd.DataFrame([
+        {"format": "CSV (row-based)", "columns_read": len(cols), "read_ms": csv_ms,
+         "what_happens": "Every line is still scanned and split; unwanted values are thrown away."},
+        {"format": "Parquet (column-based)", "columns_read": len(cols), "read_ms": pq_ms,
+         "what_happens": "Only the requested column chunks are read from disk."},
+    ])
+
+
+# ---------------------------------------------------------------------------
+# 5. Transactional (OLTP) vs analytical (OLAP) questions on the same data
+# ---------------------------------------------------------------------------
+def load_orders() -&gt; pd.DataFrame:
+    """Load the orders (Parquet if converted already, else CSV) and add a line total."""
+    pq = OUT / "orders.parquet"
+    orders = pd.read_parquet(pq) if pq.exists() else pd.read_csv(RAW / "orders.csv")
+    orders["line_total_inr"] = orders["quantity"] * orders["unit_price_inr"]
+    return orders
+
+
+def transactional_lookup(orders: pd.DataFrame, order_id: str) -&gt; pd.DataFrame:
+    """OLTP-style: find ONE record fast, by its key. 'Where is my order?'"""
+    return orders.loc[orders["order_id"] == order_id.strip().upper()]
+
+
+def analytical_summary(orders: pd.DataFrame, by: str = "category") -&gt; pd.DataFrame:
+    """OLAP-style: scan MANY rows, keep few columns, aggregate. 'Which category earns most?'"""
+    delivered = orders.loc[orders["status"] == "Delivered"]
+    summary = (delivered.groupby(by, as_index=False)
+               .agg(orders=("order_id", "count"), revenue_inr=("line_total_inr", "sum"))
+               .sort_values("revenue_inr", ascending=False))
+    summary["share_pct"] = (100 * summary["revenue_inr"] / summary["revenue_inr"].sum()).round(1)
+    return summary.reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
+# 6. Semi-structured -&gt; structured: flatten nested JSON into a table
+# ---------------------------------------------------------------------------
+def load_products_json() -&gt; list[dict]:
+    return json.loads((RAW / "products.json").read_text(encoding="utf-8"))
+
+
+def flatten_products(products: list[dict]) -&gt; pd.DataFrame:
+    """Turn nested product documents into flat columns.
+
+    'attributes.material', 'attributes.capacity_l', ... become columns. A product
+    that lacks a key gets an empty cell (NaN): the price of forcing a flexible
+    shape into a fixed one.
+    """
+    flat = pd.json_normalize(products, sep=".")
+    flat["tags"] = flat["tags"].apply(", ".join)
+    if "variants" in flat:
+        flat["variant_count"] = flat["variants"].apply(lambda v: len(v) if isinstance(v, list) else 0)
+        flat = flat.drop(columns="variants")
+    return flat
+
+
+def explode_variants(products: list[dict]) -&gt; pd.DataFrame:
+    """One row per variant (a 'child' table), keeping product_id as the link.
+
+    Only some products have variants, so we pick those first: json_normalize
+    needs the record_path key to exist in every document it is given.
+    """
+    with_variants = [p for p in products if "variants" in p]
+    if not with_variants:
+        return pd.DataFrame()
+    return pd.json_normalize(with_variants, record_path="variants", meta=["product_id", "name"])<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Generate the export and run the race from the terminal.</strong> Create <code>make_data.py</code>:
+      <pre data-file="make_data.py"><code class="lang-py"><!--code:mini-01-data-shapes/make_data.py-->"""
+make_data.py - create ShopNest's (fictional) data export and convert it.
+
+Run it with:  python make_data.py
+It writes data/raw/ (what the client sends) and data/converted/ (what we make),
+then prints what it found. Run it again any time: the seed keeps it identical.
+"""
+
+import sys
+
+from shapes import column_read_race, convert_orders, list_raw_files, make_dataset
+
+# Some Windows terminals can't print every character; replace instead of crashing
+sys.stdout.reconfigure(errors="replace")
+
+counts = make_dataset()
+print(f"Created {counts['orders']:,} orders, {counts['products']} products, {counts['reviews']} reviews\n")
+
+print("Files ShopNest sent us:")
+for f in list_raw_files():
+    if "reviews/" in f["file"] and not f["file"].endswith("01.txt"):
+        continue  # show one review file, not twelve
+    print(f"  {f['file']:&lt;28} {f['shape']:&lt;16} {f['size_kb']:&gt;8} KB")
+print("  (...plus 11 more review_XX.txt files)\n")
+
+print("Same orders, three formats:")
+print(convert_orders().to_string(index=False), "\n")
+
+print("Reading only 3 of 10 columns:")
+print(column_read_race()[["format", "columns_read", "read_ms"]].to_string(index=False))<!--/code--></code></pre>
+      Run it:
+      <pre data-shell="Terminal (with .venv active)"><code class="lang-sh">python make_data.py</code></pre>
+      <div class="you-should-see">output like this. Your file sizes should match exactly, because of the fixed seed; the timings depend on your laptop, but the <em>pattern</em> should be the same:</div>
+      <pre data-shell="Output (timings will differ)" data-nocopy><code>Created 50,000 orders, 20 products, 12 reviews
+
+Files ShopNest sent us:
+  raw/orders.csv               Structured         3516.9 KB
+  raw/products.json            Semi-structured       7.4 KB
+  raw/reviews/review_01.txt    Unstructured          0.1 KB
+  (...plus 11 more review_XX.txt files)
+
+Same orders, three formats:
+    format           file  size_kb  full_read_ms
+       CSV     orders.csv   3516.9         150.7
+JSON Lines   orders.jsonl  10352.7         581.9
+   Parquet orders.parquet    643.5          65.1
+
+Reading only 3 of 10 columns:
+                format  columns_read  read_ms
+       CSV (row-based)             3     78.3
+Parquet (column-based)             3     14.8</code></pre>
+      <p>Stop and read those numbers. The JSON Lines file is about <strong>three times bigger</strong> than the CSV (it repeats every field name on every line). Parquet is about <strong>five times smaller</strong> than the CSV, and reading 3 columns from it is several times faster. You have just measured, not memorised, why analytics systems store data in columns.</p>
+    </li>
+
+    <li><strong>Look at the raw files yourself.</strong> In VS Code's Explorer, open <code>data/raw/orders.csv</code>, then <code>data/raw/products.json</code>, then any file in <code>data/raw/reviews/</code>. Finally, try opening <code>data/converted/orders.parquet</code>.
+      <div class="you-should-see">the CSV is neat rows (coloured by column if you installed Rainbow CSV); the JSON has nested <code>attributes</code> and only some products have <code>variants</code>; a review is just a sentence. The Parquet file is unreadable binary. That's expected: it is built for machines, with its column types and statistics stored inside.</div>
+    </li>
+
+    <li><strong>Build the explorer page: <code>app.py</code>.</strong>
+      <pre data-file="app.py"><code class="lang-py"><!--code:mini-01-data-shapes/app.py-->"""
+app.py - the Data Shapes Explorer web page.
+
+Run it with:  streamlit run app.py
+Streamlit re-runs this file top to bottom on every click. All the real work
+happens in shapes.py; this file only arranges it on the page.
+"""
+
+import streamlit as st
+
+import shapes
+
+st.set_page_config(page_title="ShopNest Data Shapes Explorer", page_icon="🧭", layout="wide")
+st.title("🧭 ShopNest Data Shapes Explorer")
+st.caption("One client export, three shapes of data, three file formats, two kinds of workload.")
+
+# ---------------------------------------------------------------------------
+# Make sure the data exists (first run, or after someone deleted data/)
+# ---------------------------------------------------------------------------
+if not (shapes.RAW / "orders.csv").exists():
+    with st.spinner("Generating ShopNest's export (first run only)…"):
+        shapes.make_dataset()
+
+
+@st.cache_data
+def orders_table():
+    """Load once and reuse on every rerun. 50,000 rows is quick, but not free."""
+    return shapes.load_orders()
+
+
+tab_shapes, tab_formats, tab_workloads, tab_json = st.tabs(
+    ["1 · Three shapes", "2 · Format race", "3 · OLTP vs OLAP", "4 · Flatten JSON"])
+
+# ---------------------------------------------------------------------------
+# Tab 1: structured, semi-structured, unstructured
+# ---------------------------------------------------------------------------
+with tab_shapes:
+    st.subheader("What did ShopNest send us?")
+    st.dataframe(shapes.list_raw_files(), hide_index=True, width="stretch")
+
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.markdown("**Structured** · `orders.csv`")
+        st.dataframe(orders_table().head(8), hide_index=True)
+    with col2:
+        st.markdown("**Semi-structured** · `products.json`")
+        st.json(shapes.load_products_json()[:2], expanded=2)
+    with col3:
+        st.markdown("**Unstructured** · `reviews/*.txt`")
+        for path in sorted((shapes.RAW / "reviews").glob("*.txt"))[:4]:
+            st.info(path.read_text(encoding="utf-8"), icon="💬")
+
+# ---------------------------------------------------------------------------
+# Tab 2: CSV vs JSON Lines vs Parquet
+# ---------------------------------------------------------------------------
+with tab_formats:
+    st.subheader("The same 50,000 orders, stored three ways")
+    st.write("Select **Run the race** to convert the CSV and time how fast each format reads back.")
+    if st.button("🏁 Run the race", type="primary"):
+        results = shapes.convert_orders()
+        st.dataframe(results, hide_index=True)
+        st.bar_chart(results, x="format", y="size_kb", horizontal=True)
+
+        st.markdown("**Now read only 3 of the 10 columns** (what most analytics queries do):")
+        st.dataframe(shapes.column_read_race(), hide_index=True, width="stretch")
+        orders_table.clear()  # the Parquet file now exists; reload from it next time
+
+# ---------------------------------------------------------------------------
+# Tab 3: transactional vs analytical
+# ---------------------------------------------------------------------------
+with tab_workloads:
+    orders = orders_table()
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Transactional (OLTP)")
+        st.caption("A customer asks: *where is my order?* One record, found by its key, right now.")
+        order_id = st.text_input("Order ID", value="SN100042")
+        found = shapes.transactional_lookup(orders, order_id)
+        if found.empty:
+            st.warning("No order with that ID. Try SN100001 to SN150000.")
+        else:
+            st.dataframe(found.T.astype(str).rename(columns=lambda _: "value"), width="stretch")
+    with right:
+        st.subheader("Analytical (OLAP)")
+        st.caption("A manager asks: *which category earns most?* Every row scanned, few columns, one summary.")
+        by = st.selectbox("Group revenue by", ["category", "city", "payment_method"])
+        summary = shapes.analytical_summary(orders, by)
+        st.dataframe(summary, hide_index=True, width="stretch")
+        st.bar_chart(summary, x=by, y="revenue_inr")
+
+# ---------------------------------------------------------------------------
+# Tab 4: nested JSON -&gt; flat table
+# ---------------------------------------------------------------------------
+with tab_json:
+    products = shapes.load_products_json()
+    st.subheader("Flattening semi-structured data")
+    st.write("Each product document can have different attributes. Flattening turns every key we "
+             "have ever seen into a column, so products without that key get an empty cell.")
+    flat = shapes.flatten_products(products)
+    st.dataframe(flat, hide_index=True, width="stretch")
+    empty = int(flat.isna().sum().sum())
+    st.metric("Empty cells created by flattening", empty,
+              help="This is why flexible data is often kept as JSON, or split into separate tables.")
+    st.markdown("**Variants as their own table** (one row per size, linked by `product_id`):")
+    st.dataframe(shapes.explode_variants(products), hide_index=True)<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Run it.</strong>
+      <pre data-shell="Terminal (with .venv active)"><code class="lang-sh">streamlit run app.py</code></pre>
+      Your browser opens <code>http://localhost:8501</code>. If it doesn't, open that address yourself. The first time, Streamlit may ask for an email in the terminal; just press <kbd>Enter</kbd> to skip.
+      <div class="you-should-see">the ShopNest Data Shapes Explorer with four tabs. Tab 1 lists every file with its shape, and shows a sample of each.</div>
+      <p class="muted">To stop the app, click in the terminal and press <kbd>Ctrl</kbd>+<kbd>C</kbd>. After editing code, save, then select <b>Rerun</b> in the top-right of the page.</p>
+    </li>
+
+    <li><strong>Work through the tabs.</strong>
+      <ul>
+        <li><b>2 · Format race</b>: select <b>Run the race</b>. <span class="muted">You should see the size chart, with JSON Lines the longest bar and Parquet the shortest.</span></li>
+        <li><b>3 · OLTP vs OLAP</b>: look up <code>SN100042</code>, then change the grouping to <code>city</code> and <code>payment_method</code>. <span class="muted">You should see one order on the left; on the right, a summary of every delivered order. Notice that the left answer needs every column of one row, and the right answer needs three columns of every row.</span></li>
+        <li><b>4 · Flatten JSON</b>. <span class="muted">You should see a wide table with many empty cells (244 with the default data), and a separate table of variants linked by <code>product_id</code>.</span></li>
+      </ul>
+    </li>
+
+    <li><strong>Experiment: make the data ten times bigger.</strong> In <code>shapes.py</code>, change <code>n_orders: int = 50_000</code> to <code>500_000</code>, run <code>python make_data.py</code> again, and compare. Then change it back.
+      <div class="you-should-see">every file is roughly ten times bigger, and the gap between CSV and Parquet in the column race grows. Formats that look the same on small data separate quickly at scale. That's why the choice matters for ShopNest's future.</div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <p>Don't move on until each block below makes sense to you. You should be able to explain it aloud, and each one answers a DP-900 question.</p>
+
+  <h3>shapes.py: the data logic</h3>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">rng = random.Random(seed)
+...
+pid, _name, category, price, _attrs = rng.choice(PRODUCTS)</code></pre>
+      <div class="why"><p><strong>Reproducible “random” data.</strong> A random generator with a fixed <em>seed</em> produces the same sequence every time, on every laptop. That's why your file sizes match the handbook. Data teams use the same trick for test data and for repeatable sampling.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">pd.DataFrame(rows).to_csv(RAW / "orders.csv", index=False)</code></pre>
+      <div class="why"><p><strong>Structured data.</strong> Every order has the same ten fields, so it becomes a table: one row per order, one column per field. <code>index=False</code> stops pandas adding its own row-number column, which isn't part of the data.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">doc = {"product_id": pid, ...,
+       "attributes": attrs,
+       "tags": [...]}
+if rng.random() &lt; 0.5:
+    doc["variants"] = [...]</code></pre>
+      <div class="why"><p><strong>Semi-structured data.</strong> Each product document carries its own field names, can nest (an <code>attributes</code> object, a <code>tags</code> list) and can differ: a tawa has a <code>diameter_cm</code>, a bottle has a <code>capacity_l</code>, and only half the products have <code>variants</code>. A fixed table can't hold that without empty cells, as tab 4 shows. This flexibility is why document databases exist (M5).</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">SHAPES = {
+    ".csv": ("Structured", ...),
+    ".json": ("Semi-structured", ...),
+    ".txt": ("Unstructured", ...),
+}</code></pre>
+      <div class="why"><p><strong>Classifying by format.</strong> The format is a strong hint at the shape, and that's what <code>classify</code> uses. It's a hint, not a rule: a CSV with a free-text “notes” column is mostly structured with an unstructured part. In the exam, think about what the data <em>is</em>, not only its file extension.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">orders.to_json(OUT / "orders.jsonl",
+               orient="records", lines=True)
+orders.to_parquet(OUT / "orders.parquet",
+                  index=False)</code></pre>
+      <div class="why"><p><strong>The same data, three formats.</strong> <code>lines=True</code> writes JSON Lines: one complete JSON object per line, with every field name repeated, which is why it's the biggest file. <code>to_parquet</code> uses PyArrow to write a columnar file, compressed with <em>Snappy</em> by default, and with each column's data type stored inside.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">result = fn()          # warm-up
+best = float("inf")
+for _ in range(repeats):
+    t0 = time.perf_counter()
+    result = fn()
+    best = min(best, time.perf_counter() - t0)</code></pre>
+      <div class="why"><p><strong>Measuring fairly.</strong> The first call pays one-off costs (loading the Parquet library, filling disk caches). We run once without timing, then keep the fastest of three runs. Measure carefully, or you will draw the wrong conclusion. In an earlier draft of this project, a single timed run made Parquet look 10 times <em>slower</em> than CSV.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">pd.read_csv(..., usecols=cols)
+pd.read_parquet(..., columns=cols)</code></pre>
+      <div class="why"><p><strong>Row vs column storage, measured.</strong> Both lines ask for the same 3 columns. The CSV reader still has to read and split <em>every</em> line, then throw away 7 values per row. The Parquet reader jumps straight to the 3 column chunks it needs and never reads the rest from disk. Analytical queries usually need a few columns from many rows, which is why data warehouses and lakehouses store data in columns.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">orders.loc[orders["order_id"] == order_id]</code></pre>
+      <div class="why"><p><strong>A transactional (OLTP) question</strong>: one record, by its key, answered now. In a real system this is a database lookup using an index, and it runs thousands of times a minute while customers place and track orders. Here pandas scans all 50,000 rows to find it. In M2 you will see a database use an index instead.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">delivered.groupby(by, as_index=False)
+    .agg(orders=("order_id", "count"),
+         revenue_inr=("line_total_inr", "sum"))</code></pre>
+      <div class="why"><p><strong>An analytical (OLAP) question</strong>: every delivered order, a few columns, one small summary. Nobody needs it in milliseconds, but it touches all the data. Running questions like this on the live shop database would slow down customers, which is why companies copy data into a separate analytical store (N1, N2).</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">flat = pd.json_normalize(products, sep=".")
+...
+pd.json_normalize(with_variants,
+                  record_path="variants",
+                  meta=["product_id", "name"])</code></pre>
+      <div class="why"><p><strong>Semi-structured to structured.</strong> <code>json_normalize</code> turns nested keys into columns such as <code>attributes.material</code>. Every key that appears in <em>any</em> product becomes a column for <em>all</em> of them, hence the empty cells. The second call does it the relational way: a separate <em>child table</em> with one row per variant, linked back by <code>product_id</code>. That link is a foreign key, which you will build properly in M2.</p></div>
+    </div>
+  </div>
+
+  <h3>app.py: the explorer page</h3>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">@st.cache_data
+def orders_table():
+    return shapes.load_orders()</code></pre>
+      <div class="why"><p><strong>Streamlit reruns the whole script on every click.</strong> <code>@st.cache_data</code> loads the orders once and reuses them. After the race creates the Parquet file, <code>orders_table.clear()</code> empties the cache so the next load uses the faster format.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">if not (shapes.RAW / "orders.csv").exists():
+    shapes.make_dataset()</code></pre>
+      <div class="why"><p><strong>Works on first run.</strong> If someone clones your repository and runs the app without running <code>make_data.py</code> first, the app creates the data itself instead of crashing. Small touches like this matter to reviewers.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">found.T.astype(str)</code></pre>
+      <div class="why"><p><code>.T</code> turns the one-row result on its side, so each field is a row, which is easier to read. <code>astype(str)</code> makes the column a single type, because a table column that mixes numbers and text causes conversion warnings.</p></div>
+    </div>
+  </div>
+
+  <h3>How the same order looks in each format</h3>
+  <p>Seeing the bytes removes the mystery. Here is order <code>SN100001</code> as CSV, then as JSON Lines:</p>
+  <pre data-shell="orders.csv (header + one row)" data-nocopy><code>order_id,order_date,customer_id,city,product_id,category,quantity,unit_price_inr,payment_method,status
+SN100001,2026-03-19,C03235,Noida,P011,Bedroom,1,1099,Net banking,Returned</code></pre>
+  <pre data-shell="orders.jsonl (one line)" data-nocopy><code>{"order_id":"SN100001","order_date":"2026-03-19","customer_id":"C03235","city":"Noida","product_id":"P011","category":"Bedroom","quantity":1,"unit_price_inr":1099,"payment_method":"Net banking","status":"Returned"}</code></pre>
+  <p>The CSV names its columns once; JSON Lines names them on every line, which explains the size difference. Parquet can't be shown this way: it groups all the <code>order_id</code> values together, then all the <code>order_date</code> values, and so on, compressed.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <p>Once you have built it by hand, try rebuilding it in a fresh folder with an assistant, then compare the code. Read <a href="../start/ai-assistants.html">Building with AI coding assistants</a> first.</p>
+  <div class="prompt-box">
+    <header>📋 Project prompt · M1 Data Shapes Explorer <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>You are helping me build a beginner-friendly Python data project. Explain what you do as you go.
+
+GOAL
+A local Streamlit app, "ShopNest Data Shapes Explorer", that teaches core data concepts using a generated online-store export:
+the three shapes of data, CSV vs JSON Lines vs Parquet, row vs column storage, and transactional (OLTP) vs analytical (OLAP) queries.
+
+TECH STACK (use exactly these)
+- Python 3.11+, pandas 2.x, pyarrow (for Parquet), Streamlit 1.50+ (use width="stretch", not use_container_width)
+- No database, no cloud services, no secrets.
+
+FILES TO CREATE
+- requirements.txt (pandas&gt;=2.2,&lt;3, pyarrow&gt;=17, streamlit&gt;=1.50,&lt;2)
+- .gitignore (must include .env, .venv/, data/)
+- shapes.py with:
+  - make_dataset(n_orders=50_000, seed=7): writes data/raw/orders.csv (10 columns: order_id, order_date, customer_id, city, product_id,
+    category, quantity, unit_price_inr, payment_method, status), data/raw/products.json (20 nested product documents whose attribute
+    keys differ, half with a "variants" list) and data/raw/reviews/review_NN.txt (12 short reviews). Use random.Random(seed).
+  - classify(path) -&gt; (shape, reason) by file extension; list_raw_files()
+  - convert_orders(): write data/converted/orders.jsonl and orders.parquet; return size and full-read time per format
+  - column_read_race(): read 3 columns from CSV (usecols) and Parquet (columns=)
+  - All timings: one untimed warm-up run, then the best of 3 runs
+  - transactional_lookup(orders, order_id), analytical_summary(orders, by) over Delivered orders
+  - flatten_products() with pd.json_normalize, explode_variants() as a child table linked by product_id
+- make_data.py: generate, then print the file list, the format table and the column race
+- app.py: Streamlit UI only, four tabs (Three shapes, Format race, OLTP vs OLAP, Flatten JSON); cache orders with st.cache_data;
+  generate data on first run if missing
+- README.md with problem, features, architecture, how to run, and a "What I learned" section for me to fill in
+
+RULES
+- Keep all data logic in shapes.py and UI in app.py.
+- Add short comments explaining WHY, not just what.
+
+DEFINITION OF DONE
+1. `python make_data.py` prints the three formats; Parquet is the smallest file and the fastest at reading 3 columns.
+2. `streamlit run app.py` shows four working tabs with no errors or warnings in the terminal.
+3. `git status` does not list data/ or .venv/.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it warm up before timing? (Without it, Parquet often looks slower than CSV.) Did it keep generated data out of Git? Did it use the deprecated <code>use_container_width</code>? Assistants often do, which is a good example of why you check.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <p>Data work is tested with checks that have a known right answer. Run these and tick the ones that pass:</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td>Tab 1: count the rows in the file list</td><td>14 files: 1 CSV, 1 JSON, 12 text files (plus the converted files once the race has run)</td></tr>
+        <tr><td>Tab 2: file sizes</td><td>CSV ≈ 3,517 KB, JSON Lines ≈ 10,353 KB, Parquet ≈ 644 KB. Exact numbers can vary slightly between library versions.</td></tr>
+        <tr><td>Tab 2: column race</td><td>Parquet faster than CSV</td></tr>
+        <tr><td>Tab 3: look up <code>sn100001</code> (lower case)</td><td>Finds the order: the lookup trims spaces and converts to upper case</td></tr>
+        <tr><td>Tab 3: look up <code>SN999999</code></td><td>A friendly warning, not an error</td></tr>
+        <tr><td>Tab 3: <code>share_pct</code> column</td><td>Adds up to 100 (give or take rounding)</td></tr>
+        <tr><td>Tab 4: empty cells metric</td><td>244 with the default seed</td></tr>
+        <tr><td>Tab 4: variants table</td><td>Only products that have variants appear, three rows (S, M, L) each</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary><code>ImportError: Unable to find a usable engine; tried using: 'pyarrow', 'fastparquet'</code></summary><p>PyArrow isn't installed in the active environment. Check you see <code>(.venv)</code> in the prompt, then run <code>pip install -r requirements.txt</code> again.</p></details>
+  <details class="fix"><summary><code>ModuleNotFoundError: No module named 'pandas'</code> (or streamlit)</summary><p>The virtual environment isn't active in this terminal. Activate it (step 2) and install again. In VS Code, also check the Python version shown in the bottom-right says <code>.venv</code>.</p></details>
+  <details class="fix"><summary><code>'streamlit' is not recognized…</code> / <code>command not found</code></summary><p>Same cause: activate <code>.venv</code>. Or run <code>python -m streamlit run app.py</code>.</p></details>
+  <details class="fix"><summary>My timings are very different from the handbook's</summary><p>That's expected: speed depends on your laptop, its disk and what else is running. What should match is the <em>pattern</em>: Parquet smallest, JSON Lines biggest, Parquet fastest at reading a few columns. If Parquet is slower, check that you kept the warm-up run in <code>_timed</code>.</p></details>
+  <details class="fix"><summary>The <code>.parquet</code> file looks like gibberish in VS Code</summary><p>That's correct. Parquet is a binary format, designed to be read by programs, not people. Tab 1 and tab 3 read it through pandas.</p></details>
+  <details class="fix"><summary><code>MemoryError</code> or the laptop slows right down after changing <code>n_orders</code></summary><p>Very large values (tens of millions) don't fit in memory. That's exactly the point where tools like Spark take over (N2). Set <code>n_orders</code> back to <code>50_000</code> and rerun <code>make_data.py</code>.</p></details>
+  <details class="fix"><summary><code>Set-ExecutionPolicy</code> or activate errors on Windows</summary><p>See step 2. If your laptop is managed by an employer or college and blocks it, run <code>.venv\Scripts\python.exe -m streamlit run app.py</code> instead, without activating.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <p>These are written in the style of DP-900 questions. Answer before you open each one.</p>
+  <details class="check"><summary>A product catalogue stores each product as a JSON document, and different products have different attributes. What kind of data is this?</summary><p><strong>Semi-structured.</strong> The data has fields and structure, but each document describes itself and the fields can vary and nest.</p></details>
+  <details class="check"><summary>Which file format stores data by column, and is best for analytical queries that read a few columns from many rows: CSV, Avro or Parquet?</summary><p><strong>Parquet</strong> (ORC is the other common columnar format). Avro is a binary <em>row</em>-based format, often used for streaming and write-heavy workloads. CSV is row-based plain text.</p></details>
+  <details class="check"><summary>Customers place and track orders on ShopNest's website. Is this a transactional or an analytical workload?</summary><p><strong>Transactional (OLTP).</strong> Many small, fast reads and writes of individual records that must be correct straight away.</p></details>
+  <details class="check"><summary>Why was the JSON Lines file about three times bigger than the CSV with the same data?</summary><p>Because JSON Lines repeats every field name on every line, while CSV writes the column names once in the header.</p></details>
+  <details class="check"><summary>Which role would typically decide that ShopNest's order history should be stored as Parquet in a data lake, and build the process that does it?</summary><p>A <strong>data engineer</strong>. A data analyst would then query and visualise it; a database administrator looks after the operational databases.</p></details>
+  <details class="check"><summary>Why shouldn't ShopNest run its monthly revenue report directly on the database that takes customer orders?</summary><p>An analytical query scans huge numbers of rows and can slow down the transactional system that customers are using. Analytical work is usually moved to a separate store designed for it, such as a data warehouse or lakehouse.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li>Stop the app: <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal.</li>
+    <li>This project created nothing in Azure, so there is nothing to delete and nothing to pay.</li>
+    <li>You can delete the <code>data/</code> folder whenever you like. <code>python make_data.py</code> recreates it exactly.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from the reference code (<code>code/mini-01-data-shapes/</code> in this handbook's repository). Write the “What I learned” section in your own words.</li>
+    <li><strong>Take a screenshot</strong> of the format race (tab 2) and save it as <code>docs/screenshot.png</code>.</li>
+    <li><strong>Run the pre-push safety check and publish</strong>: follow <a href="../setup/github-publish.html">S5 · Publish to GitHub</a>. Suggested repository name: <code>shopnest-data-shapes</code>. Check that <code>data/</code> is <em>not</em> in the list of files to commit.</li>
+    <li><strong>Add topics</strong>: <code>data-analysis</code> <code>pandas</code> <code>parquet</code> <code>streamlit</code> <code>python</code> <code>dp-900</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Profiled an e-commerce data export (50,000 orders, nested product JSON, free-text reviews) using Python, pandas and Streamlit. Classified data by shape, converted CSV to Parquet (about 5× smaller) and benchmarked columnar against row-based reads, to recommend storage for transactional and analytical workloads.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>“Started my data journey by measuring instead of memorising: the same 50,000 orders as CSV, JSON and Parquet. Parquet was about 5× smaller, and much faster when I only needed 3 columns, because it stores data by column. Now I understand why every analytics platform uses it. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #DP900”</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>Add Avro to the race</h4><p>Install <code>fastavro</code> and write the orders as Avro too. Where does a row-based binary format land on size and on the column race? Add a sentence to your README explaining why.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Give structure to the unstructured</h4><p>Count words per review and find the most common words across all of them. You have just pulled structured facts out of unstructured text, which is what AI services do at scale.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Partition by month</h4><p>Write the orders with <code>to_parquet(..., partition_cols=["month"])</code>. Look at the folders it creates. This is how data lakes are laid out (M4, N1). Then time reading a single month.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Query Parquet with SQL</h4><p>Install <code>duckdb</code> and run <code>SELECT category, SUM(quantity * unit_price_inr) FROM 'data/converted/orders.parquet' GROUP BY category</code>. SQL straight over a file, with no database server: a preview of the lakehouse SQL endpoint in N2.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>A data profile report</h4><p>Add a fifth tab that profiles <code>orders</code>: data types, null counts, distinct values and min/max per column. This is the first thing analysts do with any new dataset.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Deploy it online</h4><p>Deploy to <a href="https://docs.streamlit.io/deploy/streamlit-community-cloud" target="_blank" rel="noopener">Streamlit Community Cloud</a>. The app generates its own data on first run, so it works without uploading any data. Put the live link in your README.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <a href="mini-02-enrolment-db.html"><strong>M2 · Enrolment Database</strong></a>: BrightPath Institute runs admissions on one wide spreadsheet, and it is full of contradictions. You will normalise it into a relational database with keys and constraints, then answer the admissions team's questions in SQL.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

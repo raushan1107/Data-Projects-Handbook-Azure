@@ -1,0 +1,36 @@
+// measures.dax - the ShopNest sales measures. Create each one in Power BI Desktop:
+// Home > New measure, paste ONE measure (name = expression), press Enter.
+// Put them all in the fact_sales table (or a "_Measures" table if you prefer).
+// check_model.py prints the numbers these should show, so you can test your work.
+
+Total Sales =
+SUM ( fact_sales[sales_inr] )
+
+Orders =
+COUNTROWS ( fact_sales )
+
+Delivered Sales =
+CALCULATE ( [Total Sales], fact_sales[status] = "Delivered" )
+
+Return Rate =
+DIVIDE (
+    CALCULATE ( [Orders], fact_sales[status] = "Returned" ),
+    [Orders]
+)
+
+Avg Order Value =
+DIVIDE ( [Total Sales], [Orders] )
+
+UPI Share =
+DIVIDE (
+    CALCULATE ( [Orders], fact_sales[payment_method] = "UPI" ),
+    [Orders]
+)
+
+// Time intelligence: needs dim_date marked as the date table
+// (Table view > select dim_date > Mark as date table > column "date").
+Delivered Sales LM =
+CALCULATE ( [Delivered Sales], DATEADD ( dim_date[date], -1, MONTH ) )
+
+Delivered Sales MoM % =
+DIVIDE ( [Delivered Sales] - [Delivered Sales LM], [Delivered Sales LM] )

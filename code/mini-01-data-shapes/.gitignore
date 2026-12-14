@@ -1,0 +1,15 @@
+# Secrets - never commit (no secrets in M1 yet, but build the habit)
+.env
+
+# Generated data - anyone can recreate it with: python make_data.py
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M3 · Move to Azure SQL · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Move a SQLite database to Azure SQL Database on the free offer: T-SQL, a stored procedure, roles and permissions, keyless Microsoft Entra sign-in, a verified migration, and the Azure SQL family compared. DP-900 relational data on Azure.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="mini-03">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Mini project · M3</p>
+  <h1>Move to Azure SQL</h1>
+  <p class="lead">BrightPath's enrolment database works, but it lives in one file on one laptop. In this project you move it to <strong>Azure SQL Database</strong> on the free offer, translate the schema to T-SQL, add a stored procedure and two roles, sign in with Microsoft Entra ID so there is no password anywhere, and prove the migration lost nothing.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>2–3 hours</span></div>
+    <div><b>Level</b><span>Beginner</span></div>
+    <div><b>Azure cost</b><span>₹0 (free offer, auto-pause)</span></div>
+    <div><b>Industry</b><span>Education</span></div>
+    <div><b>Role</b><span>Database administrator</span></div>
+    <div><b>DP-900</b><span>Relational data on Azure</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Neha, Head of Admissions, BrightPath Institute</span>
+    "The new database is brilliant, but it only exists on your laptop. We have counsellors in Noida, Gurugram and Lucknow who all need it at the same time. And please: counsellors should only <em>see</em> reports. Only the admissions clerks should enrol people, and nobody should be able to change a course fee by accident. Also, if a laptop is stolen, I don't want a password sitting in a file on it."
+  </div>
+  <p><strong>Raushan's note:</strong> "This is the most common first job of a cloud DBA: move a database to Azure without losing a single row, and lock it down. You'll use Azure SQL Database, which is SQL Server run by Microsoft for you. Most of your M2 SQL moves across unchanged. The rest is a good lesson in SQL dialects. And you'll check the result with numbers, not by eye."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>An <strong>Azure SQL Database</strong> on the free offer (serverless, pauses itself when idle)</li>
+        <li>The M2 schema translated to <strong>T-SQL</strong>: <code>IDENTITY</code>, <code>NVARCHAR</code>, real <code>DATE</code> columns, named constraints</li>
+        <li>A <strong>stored procedure</strong> that enrols a student and records payment in one transaction</li>
+        <li>Two <strong>roles</strong> (DCL): report readers can only read; clerks can only run the procedure</li>
+        <li>A <strong>migration</strong> script that copies every row in one transaction, then <strong>reconciles</strong> counts and money totals</li>
+        <li><strong>Keyless sign-in</strong> with Microsoft Entra ID: no password in code or in <code>.env</code></li>
+        <li>A Streamlit app with four tabs: where the data is, T-SQL questions, the procedure, and permissions</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I migrated a training institute's SQLite database to Azure SQL Database. I translated the schema to T-SQL, moved the rows in a single transaction keeping their ids with <code>IDENTITY_INSERT</code>, and reconciled row counts and money totals on both sides before switching over. I used Microsoft Entra-only authentication so there are no SQL passwords, created two roles following least privilege, and put enrolment logic in a stored procedure so clerks never need rights on the tables. I chose Azure SQL Database over Managed Instance or a VM because the app needed one database and no instance-level features."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <p>This project covers the second half of the DP-900 relational skill area. Read the Microsoft Learn module first (about 45 minutes).</p>
+  <div class="learn-links">
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-provision-deploy-relational-database-offerings-azure/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore relational database services in Azure</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/azure-sql/database/free-offer" target="_blank" rel="noopener"><b>Microsoft Learn</b>Azure SQL Database free offer</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/azure-sql/database/authentication-aad-overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>Microsoft Entra authentication for Azure SQL</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/sql/connect/python/mssql-python/python-sql-driver-mssql-python" target="_blank" rel="noopener"><b>Microsoft Learn</b>mssql-python: Microsoft's Python driver for SQL</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: M3 build-along</a>
+  </div>
+
+  <h3>The ideas this project is built on</h3>
+  <div class="grid">
+    <div class="card"><h4>1 · IaaS vs PaaS</h4><p>With <strong>IaaS</strong> (infrastructure as a service) you rent a virtual machine and run SQL Server on it yourself: you patch it, back it up and tune it. With <strong>PaaS</strong> (platform as a service) Microsoft does that work, and you just use the database. Azure SQL Database is PaaS.</p></div>
+    <div class="card"><h4>2 · The Azure SQL family</h4><p>Three ways to run SQL Server in Azure, from most managed to most control: <strong>Azure SQL Database</strong>, <strong>Azure SQL Managed Instance</strong> and <strong>SQL Server on Azure Virtual Machines</strong>. The table below compares them.</p></div>
+    <div class="card"><h4>3 · Serverless compute</h4><p>A serverless database scales its compute up and down with demand and <strong>auto-pauses</strong> when nobody uses it, so you pay (or use free allowance) only while it works. The first connection after a pause takes up to a minute while it wakes up.</p></div>
+    <div class="card"><h4>4 · Authentication and authorisation</h4><p><strong>Authentication</strong> asks: who are you? Here, Microsoft Entra ID answers with a short-lived token instead of a password. <strong>Authorisation</strong> asks: what may you do? Database <strong>roles</strong> and <code>GRANT</code> answer that.</p></div>
+    <div class="card"><h4>5 · Stored procedures</h4><p>Named T-SQL code saved in the database. Apps call it with parameters. It keeps business rules in one place, and lets you grant <em>run this procedure</em> without granting rights on the tables it uses.</p></div>
+    <div class="card"><h4>6 · Network security</h4><p>An Azure SQL server refuses every connection by default. A <strong>firewall rule</strong> lets in your public IP address. Companies go further and use private endpoints so the database has no public address at all (N4).</p></div>
+  </div>
+
+  <h3>The Azure SQL family, and its open-source neighbours</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Service</th><th>Type</th><th>You manage</th><th>Choose it when…</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure SQL Database</strong> (this project)</td><td>PaaS, one database (or an elastic pool)</td><td>Schema, data, users, performance tuning</td><td>A new cloud app needs a relational database and no server-level features. Includes serverless and a free offer.</td></tr>
+        <tr><td><strong>Azure SQL Managed Instance</strong></td><td>PaaS, a whole SQL Server instance</td><td>As above, plus instance settings</td><td>You are moving an existing SQL Server with many databases and instance features like SQL Agent jobs, cross-database queries or CLR, and want near-100% compatibility without managing a VM.</td></tr>
+        <tr><td><strong>SQL Server on Azure VMs</strong></td><td>IaaS</td><td>The operating system, SQL Server, patching, backups, high availability</td><td>You need full control: a specific SQL Server version, OS-level access, or software installed next to the database.</td></tr>
+        <tr><td><strong>Azure Database for PostgreSQL</strong> (flexible server)</td><td>PaaS, open-source engine</td><td>Schema, data, users, server parameters</td><td>The team or app already uses PostgreSQL, or needs its extensions (for example PostGIS for maps).</td></tr>
+        <tr><td><strong>Azure Database for MySQL</strong> (flexible server)</td><td>PaaS, open-source engine</td><td>As above</td><td>The app is built for MySQL, as many PHP and WordPress sites are.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure SQL Database</strong> (free offer)</td><td>The cloud database</td><td>The free offer gives each subscription up to 10 serverless databases, each with a monthly allowance of compute and 32 GB of storage. With auto-pause at the limit, it never bills you.</td></tr>
+        <tr><td><strong>T-SQL</strong></td><td>Schema, procedure, roles, questions</td><td>Transact-SQL, the SQL dialect of SQL Server and Azure SQL. Standard SQL plus extras such as variables, <code>TRY…CATCH</code> and <code>TOP</code>.</td></tr>
+        <tr><td><strong>mssql-python</strong></td><td>Python driver</td><td>Microsoft's driver for SQL Server and Azure SQL. It installs with pip; no separate ODBC driver needed.</td></tr>
+        <tr><td><strong>azure-identity</strong></td><td>Gets Entra ID tokens</td><td><code>DefaultAzureCredential</code> uses your <code>az login</code> on your laptop and a managed identity in Azure, with no code change.</td></tr>
+        <tr><td><strong>Streamlit</strong></td><td>The app</td><td>Same as M1 and M2</td></tr>
+        <tr><td><strong>VS Code SQL Server (mssql) extension</strong></td><td>Optional: run T-SQL from VS Code</td><td>Installed in <a href="../setup/tools.html">S2</a>; the Azure portal's Query editor also works</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>You finished <a href="mini-02-enrolment-db.html">M2</a> and <code>python build_db.py</code> has created <code>brightpath.db</code>.</li>
+    <li>You have an Azure subscription and a resource group (<a href="../setup/azure-home.html">S3</a>), and the Azure CLI is installed (<a href="../setup/tools.html">S2</a>).</li>
+    <li>You have read the cost rules in <a href="../setup/costs.html">S4</a>.</li>
+  </ul>
+
+  <div class="callout warn">
+    <span class="title">How this release was tested</span>
+    The T-SQL in this project was checked by SQL Server 2022's parser (every batch and query), and the Python code and app were tested against a simulated database: settings, retries while the database wakes up, error messages, the migration order, and every tab. It was <strong>not</strong> run against a live Azure SQL Database for this release. If the portal or a message looks different from this page, trust the portal, and please tell us so we can fix the page.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <p>Press <b>Play</b> to follow the data from your laptop into Azure, and see who may do what.</p>
+
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow BrightPath's database from your laptop to Azure SQL.">
+    <svg viewBox="0 0 920 400" role="img" aria-label="Architecture: migrate.py reads brightpath.db and writes to Azure SQL Database through a firewall using an Entra ID token; app.py queries as demo users">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+
+      <rect class="zone" x="10" y="20" width="380" height="365" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="440" y="20" width="470" height="365" rx="14"/><text class="zone-label" x="456" y="42">Azure · rg-rrdata-&lt;yourname&gt;</text>
+
+      <g class="node" id="c-db"><rect x="30" y="70" width="160" height="60" rx="12"/><text x="110" y="97" text-anchor="middle">🗃️ brightpath.db</text><text class="sub" x="110" y="116" text-anchor="middle">from M2 (SQLite)</text></g>
+      <g class="node local" id="c-mig"><rect x="210" y="70" width="160" height="60" rx="12"/><text x="290" y="97" text-anchor="middle">🚚 migrate.py</text><text class="sub" x="290" y="116" text-anchor="middle">copy · reconcile</text></g>
+      <g class="node local" id="c-sql"><rect x="30" y="170" width="160" height="70" rx="12"/><text x="110" y="196" text-anchor="middle">📜 sql/*.sql</text><text class="sub" x="110" y="214" text-anchor="middle">schema · procedure</text><text class="sub" x="110" y="230" text-anchor="middle">security · queries</text></g>
+      <g class="node local" id="c-app"><rect x="210" y="170" width="160" height="70" rx="12"/><text x="290" y="200" text-anchor="middle">🖥️ app.py</text><text class="sub" x="290" y="220" text-anchor="middle">localhost:8501</text></g>
+      <g class="node secret" id="c-tok"><rect x="120" y="290" width="200" height="60" rx="12"/><text x="220" y="317" text-anchor="middle">🎫 az login → token</text><text class="sub" x="220" y="336" text-anchor="middle">DefaultAzureCredential</text></g>
+
+      <g class="node azure" id="c-fw"><rect x="460" y="150" width="90" height="110" rx="12"/><text x="505" y="195" text-anchor="middle">🧱</text><text class="sub" x="505" y="215" text-anchor="middle">firewall</text><text class="sub" x="505" y="231" text-anchor="middle">your IP only</text></g>
+      <g class="node azure" id="c-entra"><rect x="600" y="290" width="200" height="60" rx="12"/><text x="700" y="317" text-anchor="middle">🪪 Microsoft Entra ID</text><text class="sub" x="700" y="336" text-anchor="middle">you are the server admin</text></g>
+      <g class="node azure" id="c-az"><rect x="600" y="70" width="290" height="190" rx="12"/><text x="745" y="98" text-anchor="middle">☁️ Azure SQL Database · brightpath</text><text class="sub" x="745" y="120" text-anchor="middle">server sql-rrdata-&lt;yourname&gt; · serverless</text><text class="sub" x="745" y="148" text-anchor="middle">5 tables · 2 views · 2 indexes</text><text class="sub" x="745" y="168" text-anchor="middle">usp_enrol_student</text><text class="sub" x="745" y="196" text-anchor="middle">role report_reader ← demo_reader</text><text class="sub" x="745" y="216" text-anchor="middle">role enrolment_clerk ← demo_clerk</text><text class="sub" x="745" y="244" text-anchor="middle">auto-pauses when idle</text></g>
+
+      <path class="link" id="cl-dm" d="M190,100 L210,100"/>
+      <path class="link" id="cl-sm" d="M150,170 C150,150 250,150 260,130"/>
+      <path class="link" id="cl-mf" d="M370,100 C420,100 420,180 460,185"/>
+      <path class="link" id="cl-af" d="M370,205 L460,220"/>
+      <path class="link" id="cl-fz" d="M550,205 L600,180"/>
+      <path class="link" id="cl-tk" d="M320,320 L600,320"/>
+      <path class="link" id="cl-ez" d="M700,290 L700,260"/>
+      <text class="label" x="460" y="312" text-anchor="middle">token, not a password</text>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["c-tok","cl-tk","c-entra"],"text":"You run <b>az login</b> once. When Python connects, <b>DefaultAzureCredential</b> asks Microsoft Entra ID for a short-lived <b>token</b> for Azure SQL. No password is stored anywhere."},
+        {"on":["c-mig","cl-mf","c-fw"],"text":"Every connection first meets the server's <b>firewall</b>. Only the public IP address you added in the portal gets through."},
+        {"on":["c-fw","cl-fz","c-az","c-entra","cl-ez"],"text":"Azure SQL checks the token with Entra ID. You are the server's <b>Entra admin</b>, so you may create tables, procedures and roles."},
+        {"on":["c-sql","cl-sm","c-mig","c-az"],"text":"<b>migrate.py</b> runs <b>schema.sql</b>, <b>procedures.sql</b> and <b>security.sql</b>: T-SQL that builds the tables, the stored procedure and the roles."},
+        {"on":["c-db","cl-dm","c-mig","cl-mf","c-az"],"text":"It copies every row from <b>brightpath.db</b> in <b>one transaction</b>, keeping the same ids, then <b>reconciles</b>: counts and money totals must match on both sides."},
+        {"on":["c-app","cl-af","c-fw","cl-fz","c-az"],"text":"<b>app.py</b> runs your questions <b>as demo_reader</b>, who can read but not change anything, and enrols students <b>as demo_clerk</b>, who can only run the stored procedure."},
+        {"on":["c-az"],"text":"When nobody has used it for a while, the serverless database <b>pauses</b>. The next connection wakes it, which can take up to a minute; the code waits and retries."}
+      ]
+    </script>
+    <figcaption>M3 architecture. Green: your code. Blue: Azure. Amber: identity.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Service</td><td><strong>Azure SQL Database</strong>, serverless, free offer</td><td>Managed Instance; SQL Server on a VM; PostgreSQL</td><td>One database, no instance features needed, the least administration, and free. Managed Instance and VMs cost money from the first hour.</td></tr>
+        <tr><td>Sign-in</td><td><strong>Microsoft Entra-only authentication</strong></td><td>SQL authentication (user name + password)</td><td>No password to leak, rotate or forget. People leave the company? Disable them once in Entra ID. It's also what the security baseline recommends.</td></tr>
+        <tr><td>Driver</td><td><strong>mssql-python</strong></td><td>pyodbc + ODBC Driver 18</td><td>Installs with pip alone on Windows, macOS and Linux, and accepts an Entra credential directly. pyodbc works too, but needs a separate driver install.</td></tr>
+        <tr><td>Clerks' rights</td><td><strong>EXECUTE on one procedure</strong></td><td>INSERT and UPDATE on the tables</td><td>The procedure is the only way in, so every enrolment follows the same rules, and clerks can't change fees.</td></tr>
+        <tr><td>Demo users</td><td><strong>Users WITHOUT LOGIN</strong> + <code>EXECUTE AS</code></td><td>Real Entra accounts for each role</td><td>You can see each role's limits with a single Entra account. Step 12 shows how a real colleague is added.</td></tr>
+        <tr><td>Proving the migration</td><td><strong>Reconcile</strong> counts and totals</td><td>Look at a few rows</td><td>Numbers that match on both sides are evidence. "It looked fine" isn't.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>SQLite → T-SQL: what changed</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>In M2 (SQLite)</th><th>In M3 (T-SQL)</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td><code>INTEGER PRIMARY KEY</code></td><td><code>INT IDENTITY(1,1)</code> + a named <code>PRIMARY KEY</code></td><td>T-SQL numbers rows with <code>IDENTITY</code></td></tr>
+        <tr><td><code>TEXT</code></td><td><code>NVARCHAR(n)</code></td><td>Sized Unicode text; names in any language</td></tr>
+        <tr><td>Dates stored as <code>TEXT</code></td><td><code>DATE</code></td><td>Real date maths: <code>DATEDIFF</code>, <code>FORMAT</code></td></tr>
+        <tr><td><code>LIMIT 3</code></td><td><code>TOP (3)</code></td><td>Dialect difference</td></tr>
+        <tr><td><code>strftime('%Y-%m', d)</code></td><td><code>FORMAT(d, 'yyyy-MM')</code></td><td>Dialect difference</td></tr>
+        <tr><td><code>PRAGMA foreign_keys = ON</code></td><td>(nothing)</td><td>Azure SQL always checks foreign keys</td></tr>
+        <tr><td>Unnamed constraints</td><td><code>CONSTRAINT ck_courses_fee CHECK (…)</code></td><td>Error messages name the rule; easy to drop or change later</td></tr>
+        <tr><td>One script</td><td>Batches separated by <code>GO</code></td><td>Some statements (like <code>CREATE VIEW</code>) must start a batch</td></tr>
+        <tr><td>(not available)</td><td><code>CREATE PROCEDURE</code>, <code>CREATE ROLE</code>, <code>GRANT</code></td><td>Server databases have stored code and users; SQLite has neither</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <p>The finished project looks like this:</p>
+  <pre data-file="Project structure" data-nocopy><code>brightpath-azure-sql/
+├── .env.example            ← copy to .env: server and database names, no password
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── sql/
+│   ├── schema.sql          ← T-SQL tables, constraints, indexes, views
+│   ├── procedures.sql      ← dbo.usp_enrol_student
+│   ├── security.sql        ← roles, GRANTs, demo users
+│   └── queries.sql         ← 10 named T-SQL questions
+├── azure_sql.py            ← connect (Entra ID), run scripts, run as a demo user
+├── migrate.py              ← SQLite → Azure SQL, then reconcile
+└── app.py                  ← the Streamlit app</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the project folder next to your M2 folder, and a virtual environment.</strong> Name it <code>brightpath-azure-sql</code>, so that <code>../brightpath-enrolment-db/brightpath.db</code> is the M2 database.
+      <div class="tabs" data-remember>
+        <div class="tab-bar"><button data-tab="win">Windows</button><button data-tab="mac">macOS</button></div>
+        <div class="tab-panel" data-tab="win">
+          <pre data-shell="Terminal (Windows PowerShell)"><code class="lang-sh">python -m venv .venv
+.venv\Scripts\Activate.ps1</code></pre>
+        </div>
+        <div class="tab-panel" data-tab="mac">
+          <pre data-shell="Terminal (macOS)"><code class="lang-sh">python3 -m venv .venv
+source .venv/bin/activate</code></pre>
+        </div>
+      </div>
+    </li>
+
+    <li><strong>Add the requirements, the <code>.gitignore</code> and the settings template, then install.</strong>
+      <pre data-file="requirements.txt"><code><!--code:mini-03-azure-sql/requirements.txt-->mssql-python&gt;=1.0,&lt;2
+azure-identity&gt;=1.19,&lt;2
+python-dotenv&gt;=1.0,&lt;2
+streamlit&gt;=1.50,&lt;2<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:mini-03-azure-sql/.gitignore--># Secrets and settings - never commit
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:mini-03-azure-sql/.env.example--># Copy this file to .env and replace the placeholder values.
+# .env is listed in .gitignore - it never goes to GitHub.
+# There is NO password here: you sign in with Microsoft Entra ID (run `az login` first).
+
+# Portal -&gt; your SQL database -&gt; Overview -&gt; "Server name"
+AZURE_SQL_SERVER=sql-rrdata-&lt;yourname&gt;.database.windows.net
+AZURE_SQL_DATABASE=brightpath
+
+# Where your M2 database is (relative to this folder, or a full path)
+SQLITE_PATH=../brightpath-enrolment-db/brightpath.db
+
+# Advanced, optional: a full connection string overrides the two settings above
+# (for example a local SQL Server). Leave empty for Azure.
+AZURE_SQL_CONNECTION_STRING=<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">pip install -r requirements.txt</code></pre>
+    </li>
+
+    <li><strong>Create the database in the Azure portal, with the free offer.</strong> Search for <b>SQL databases</b> and select <b>Create</b>. At the top of the page, look for the free-offer banner and select <b>Apply offer</b>. (If you don't see it, your subscription may already have 10 free databases, or the offer isn't available for it. Check <a href="../setup/costs.html">S4</a> before going on.) Then fill in:
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Resource group</td><td><code>rg-rrdata-&lt;yourname&gt;</code></td></tr>
+            <tr><td>Database name</td><td><code>brightpath</code></td></tr>
+            <tr><td>Server</td><td><b>Create new</b>: name <code>sql-rrdata-&lt;yourname&gt;</code>, your usual region, Authentication method <b>Use Microsoft Entra-only authentication</b>, and <b>Set admin</b> to yourself</td></tr>
+            <tr><td>Behaviour when the free limit is reached</td><td><b>Auto-pause the database until next month</b>. This is what keeps it at ₹0.</td></tr>
+            <tr><td>Networking → Connectivity method</td><td><b>Public endpoint</b></td></tr>
+            <tr><td>Networking → Add current client IP address</td><td><b>Yes</b></td></tr>
+            <tr><td>Networking → Allow Azure services and resources to access this server</td><td><b>No</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      Select <b>Review + create</b>, check the cost line shows the free amount, then <b>Create</b>. It takes a few minutes.
+      <div class="you-should-see">“Your deployment is complete”. On the database's <b>Overview</b> page: Pricing tier <em>General Purpose – Serverless</em>, and a <b>Free amount remaining</b> panel.</div>
+    </li>
+
+    <li><strong>Fill in <code>.env</code> and sign in.</strong> Copy <code>.env.example</code> to <code>.env</code>. Put the <b>Server name</b> from the database's Overview page in <code>AZURE_SQL_SERVER</code>. Then sign in with the same account you set as admin:
+      <pre data-shell="Terminal"><code class="lang-sh">az login</code></pre>
+      <div class="you-should-see">your subscription listed. If you have several directories, use <code>az login --tenant &lt;tenant-id&gt;</code>.</div>
+    </li>
+
+    <li><strong>Write the schema in T-SQL.</strong> Compare it with your M2 <code>schema.sql</code> as you type. The table above lists what changed.
+      <pre data-file="sql/schema.sql"><code class="lang-sql"><!--code:mini-03-azure-sql/sql/schema.sql-->-- schema.sql - BrightPath's enrolment database in T-SQL (Azure SQL Database)
+-- The SAME design as M2's sql/schema.sql. Put the two files side by side:
+-- the ideas are identical, only the dialect (the "accent" of SQL) changes.
+--
+-- "GO" is not SQL. It tells tools where one batch ends and the next begins,
+-- because some statements (CREATE VIEW, CREATE PROCEDURE) must start a batch.
+-- azure_sql.run_script() splits this file on GO lines, just as VS Code's
+-- mssql extension and sqlcmd do.
+
+DROP VIEW  IF EXISTS dbo.v_fee_due;
+DROP VIEW  IF EXISTS dbo.v_batch_fill;
+DROP TABLE IF EXISTS dbo.enrolments;
+DROP TABLE IF EXISTS dbo.batches;
+DROP TABLE IF EXISTS dbo.trainers;
+DROP TABLE IF EXISTS dbo.courses;
+DROP TABLE IF EXISTS dbo.students;
+GO
+
+-- IDENTITY(1,1) = the database numbers new rows 1, 2, 3...
+-- (SQLite did this automatically for INTEGER PRIMARY KEY.)
+-- NVARCHAR stores any language's characters; the number is the maximum length.
+-- Every constraint gets a NAME, so error messages and later changes can refer to it.
+CREATE TABLE dbo.students (
+    student_id  INT           IDENTITY(1,1) NOT NULL CONSTRAINT pk_students PRIMARY KEY,
+    full_name   NVARCHAR(100) NOT NULL,
+    email       NVARCHAR(254) NOT NULL CONSTRAINT uq_students_email UNIQUE,
+    city        NVARCHAR(60)  NULL
+);
+
+CREATE TABLE dbo.courses (
+    course_code     VARCHAR(10)   NOT NULL CONSTRAINT pk_courses PRIMARY KEY,
+    course_name     NVARCHAR(100) NOT NULL,
+    duration_weeks  TINYINT       NOT NULL CONSTRAINT ck_courses_weeks CHECK (duration_weeks &gt; 0),
+    fee_inr         INT           NOT NULL CONSTRAINT ck_courses_fee   CHECK (fee_inr &gt;= 0)
+);
+
+CREATE TABLE dbo.trainers (
+    trainer_id  INT           IDENTITY(1,1) NOT NULL CONSTRAINT pk_trainers PRIMARY KEY,
+    full_name   NVARCHAR(100) NOT NULL CONSTRAINT uq_trainers_name UNIQUE
+);
+
+-- DATE is a real date type here (SQLite stored dates as text).
+CREATE TABLE dbo.batches (
+    batch_code   VARCHAR(20) NOT NULL CONSTRAINT pk_batches PRIMARY KEY,
+    course_code  VARCHAR(10) NOT NULL CONSTRAINT fk_batches_courses  REFERENCES dbo.courses (course_code),
+    trainer_id   INT         NOT NULL CONSTRAINT fk_batches_trainers REFERENCES dbo.trainers (trainer_id),
+    start_date   DATE        NOT NULL,
+    mode         VARCHAR(10) NOT NULL CONSTRAINT ck_batches_mode CHECK (mode IN ('Online', 'Classroom', 'Hybrid'))
+);
+
+CREATE TABLE dbo.enrolments (
+    enrolment_id     INT         IDENTITY(1,1) NOT NULL CONSTRAINT pk_enrolments PRIMARY KEY,
+    student_id       INT         NOT NULL CONSTRAINT fk_enrolments_students REFERENCES dbo.students (student_id),
+    batch_code       VARCHAR(20) NOT NULL CONSTRAINT fk_enrolments_batches  REFERENCES dbo.batches (batch_code),
+    enrolled_on      DATE        NOT NULL,
+    amount_paid_inr  INT         NOT NULL CONSTRAINT df_enrolments_paid   DEFAULT 0
+                                          CONSTRAINT ck_enrolments_paid   CHECK (amount_paid_inr &gt;= 0),
+    status           VARCHAR(10) NOT NULL CONSTRAINT df_enrolments_status DEFAULT 'Active'
+                                          CONSTRAINT ck_enrolments_status CHECK (status IN ('Active', 'Completed', 'Dropped')),
+    CONSTRAINT uq_enrolments_student_batch UNIQUE (student_id, batch_code)
+);
+
+-- Unlike SQLite, Azure SQL always enforces foreign keys: no PRAGMA needed.
+CREATE INDEX ix_enrolments_batch ON dbo.enrolments (batch_code);
+CREATE INDEX ix_batches_course   ON dbo.batches (course_code);
+GO
+
+CREATE VIEW dbo.v_batch_fill AS
+SELECT b.batch_code,
+       c.course_name,
+       b.start_date,
+       b.mode,
+       t.full_name            AS trainer,
+       COUNT(e.enrolment_id)  AS students
+FROM dbo.batches b
+JOIN dbo.courses  c ON c.course_code = b.course_code
+JOIN dbo.trainers t ON t.trainer_id  = b.trainer_id
+LEFT JOIN dbo.enrolments e ON e.batch_code = b.batch_code AND e.status &lt;&gt; 'Dropped'
+GROUP BY b.batch_code, c.course_name, b.start_date, b.mode, t.full_name;
+GO
+
+CREATE VIEW dbo.v_fee_due AS
+SELECT s.full_name,
+       s.email,
+       e.batch_code,
+       c.fee_inr,
+       e.amount_paid_inr,
+       c.fee_inr - e.amount_paid_inr AS due_inr
+FROM dbo.enrolments e
+JOIN dbo.students s ON s.student_id  = e.student_id
+JOIN dbo.batches  b ON b.batch_code  = e.batch_code
+JOIN dbo.courses  c ON c.course_code = b.course_code
+WHERE e.status = 'Active'
+  AND e.amount_paid_inr &lt; c.fee_inr;
+GO<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write the stored procedure.</strong>
+      <pre data-file="sql/procedures.sql"><code class="lang-sql"><!--code:mini-03-azure-sql/sql/procedures.sql-->-- procedures.sql - a stored procedure: code that lives and runs INSIDE the database
+-- SQLite has no stored procedures, which is one reason we moved to Azure SQL.
+--
+-- Why put this logic in the database instead of in Python?
+--   * Every app (website, admissions desk, a script) enrols students the same way.
+--   * Staff can be allowed to RUN the procedure without touching the tables (security.sql).
+--   * One round trip to the database instead of several.
+
+CREATE OR ALTER PROCEDURE dbo.usp_enrol_student
+    @email       NVARCHAR(254),
+    @batch_code  VARCHAR(20),
+    @amount_inr  INT
+AS
+BEGIN
+    SET NOCOUNT ON;      -- don't send "1 row affected" messages back
+    SET XACT_ABORT ON;   -- any error cancels the whole transaction
+
+    DECLARE @student_id INT =
+        (SELECT student_id FROM dbo.students WHERE email = LOWER(TRIM(@email)));
+
+    IF @student_id IS NULL
+        THROW 50001, 'No student with that email address.', 1;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        -- Step 1: the enrolment
+        INSERT INTO dbo.enrolments (student_id, batch_code, enrolled_on, amount_paid_inr, status)
+        VALUES (@student_id, @batch_code, CAST(SYSDATETIME() AS DATE), 0, 'Active');
+
+        -- Step 2: the payment. A negative amount breaks ck_enrolments_paid here,
+        -- AFTER step 1 succeeded, and the CATCH block undoes step 1 too.
+        UPDATE dbo.enrolments
+        SET amount_paid_inr = @amount_inr
+        WHERE student_id = @student_id AND batch_code = @batch_code;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT &gt; 0 ROLLBACK TRANSACTION;
+        THROW;   -- re-raise the original error so the caller sees what went wrong
+    END CATCH;
+
+    -- Return the new row so the caller can show it
+    SELECT e.enrolment_id, s.full_name, e.batch_code, e.enrolled_on, e.amount_paid_inr
+    FROM dbo.enrolments e
+    JOIN dbo.students s ON s.student_id = e.student_id
+    WHERE e.student_id = @student_id AND e.batch_code = @batch_code;
+END;
+GO<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write the security script.</strong> This is DCL (Data Control Language): who may do what.
+      <pre data-file="sql/security.sql"><code class="lang-sql"><!--code:mini-03-azure-sql/sql/security.sql-->-- security.sql - who may do what (DCL: Data Control Language)
+-- Least privilege: give each kind of user exactly what their job needs.
+-- Safe to run again: every statement checks before it creates.
+
+-- Roles are groups of permissions. Grant to the role, then add people to the role.
+IF DATABASE_PRINCIPAL_ID('report_reader') IS NULL
+    CREATE ROLE report_reader;
+IF DATABASE_PRINCIPAL_ID('enrolment_clerk') IS NULL
+    CREATE ROLE enrolment_clerk;
+GO
+
+-- Report readers may read every table and view in the dbo schema, and change nothing.
+GRANT SELECT ON SCHEMA::dbo TO report_reader;
+
+-- Clerks may enrol students ONLY through the stored procedure. They have no
+-- direct rights on the tables at all. The procedure can still write to them,
+-- because the procedure and the tables have the same owner (ownership chaining).
+GRANT EXECUTE ON OBJECT::dbo.usp_enrol_student TO enrolment_clerk;
+GO
+
+-- Two demo users WITHOUT LOGIN: nobody can sign in as them. The app borrows
+-- their permissions with EXECUTE AS, so you can see each role in action
+-- without creating real accounts.
+IF DATABASE_PRINCIPAL_ID('demo_reader') IS NULL
+    CREATE USER demo_reader WITHOUT LOGIN;
+IF DATABASE_PRINCIPAL_ID('demo_clerk') IS NULL
+    CREATE USER demo_clerk WITHOUT LOGIN;
+GO
+
+IF IS_ROLEMEMBER('report_reader', 'demo_reader') = 0
+    ALTER ROLE report_reader ADD MEMBER demo_reader;
+IF IS_ROLEMEMBER('enrolment_clerk', 'demo_clerk') = 0
+    ALTER ROLE enrolment_clerk ADD MEMBER demo_clerk;
+GO
+
+-- For a REAL colleague with a Microsoft Entra account, it would be:
+--   CREATE USER [neha@brightpath.example] FROM EXTERNAL PROVIDER;
+--   ALTER ROLE report_reader ADD MEMBER [neha@brightpath.example];
+-- (Step 12 on the project page shows how, if you have a second account to try it with.)<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write the questions in T-SQL.</strong> Same names as M2 where the question is the same, plus three that only a server database can answer.
+      <pre data-file="sql/queries.sql"><code class="lang-sql"><!--code:mini-03-azure-sql/sql/queries.sql-->-- queries.sql - M2's questions, now in T-SQL, plus two that only Azure SQL can answer.
+-- Each query starts with a "-- name:" line. The app lists them and runs them
+-- as demo_reader, a user who may read but never change anything.
+
+-- name: Q1 · All courses, cheapest first
+SELECT course_code, course_name, duration_weeks, fee_inr
+FROM dbo.courses
+ORDER BY fee_inr;
+
+-- name: Q2 · The three most expensive courses (TOP: T-SQL's version of LIMIT)
+SELECT TOP (3) course_name, fee_inr
+FROM dbo.courses
+ORDER BY fee_inr DESC;
+
+-- name: Q3 · Who is in which batch, with their trainer (JOIN four tables)
+SELECT s.full_name AS student, c.course_name, b.batch_code, b.start_date, t.full_name AS trainer
+FROM dbo.enrolments e
+JOIN dbo.students s ON s.student_id  = e.student_id
+JOIN dbo.batches  b ON b.batch_code  = e.batch_code
+JOIN dbo.courses  c ON c.course_code = b.course_code
+JOIN dbo.trainers t ON t.trainer_id  = b.trainer_id
+ORDER BY b.start_date, s.full_name;
+
+-- name: Q4 · Enrolments and revenue collected per course (GROUP BY)
+SELECT c.course_name,
+       COUNT(e.enrolment_id)  AS enrolments,
+       SUM(e.amount_paid_inr) AS collected_inr
+FROM dbo.courses c
+JOIN dbo.batches    b ON b.course_code = c.course_code
+JOIN dbo.enrolments e ON e.batch_code  = b.batch_code
+GROUP BY c.course_name
+ORDER BY collected_inr DESC;
+
+-- name: Q5 · Batches and how full they are (a view)
+SELECT *
+FROM dbo.v_batch_fill
+ORDER BY start_date;
+
+-- name: Q6 · Fees still due (a view)
+SELECT *
+FROM dbo.v_fee_due
+ORDER BY due_inr DESC;
+
+-- name: Q7 · Days until each batch starts (real DATE arithmetic)
+SELECT batch_code, start_date,
+       DATEDIFF(DAY, CAST(SYSDATETIME() AS DATE), start_date) AS days_to_start
+FROM dbo.batches
+ORDER BY start_date;
+
+-- name: Q8 · Money collected per month (FORMAT a date)
+SELECT FORMAT(enrolled_on, 'yyyy-MM') AS month,
+       COUNT(*)                       AS enrolments,
+       SUM(amount_paid_inr)           AS collected_inr
+FROM dbo.enrolments
+GROUP BY FORMAT(enrolled_on, 'yyyy-MM')
+ORDER BY month;
+
+-- name: Q9 · Every table and how many rows it has (the system catalogue)
+SELECT t.name AS table_name, SUM(p.rows) AS row_count
+FROM sys.tables t
+JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1)
+GROUP BY t.name
+ORDER BY t.name;
+
+-- name: Q10 · Which database am I connected to, and which tier is it?
+SELECT DB_NAME()                                              AS database_name,
+       CAST(DATABASEPROPERTYEX(DB_NAME(), 'Edition') AS NVARCHAR(60))          AS edition,
+       CAST(DATABASEPROPERTYEX(DB_NAME(), 'ServiceObjective') AS NVARCHAR(60)) AS service_objective,
+       USER_NAME()                                            AS running_as;<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write <code>azure_sql.py</code></strong>: every conversation with the database goes through it.
+      <pre data-file="azure_sql.py"><code class="lang-py"><!--code:mini-03-azure-sql/azure_sql.py-->"""
+azure_sql.py - everything that talks to Azure SQL Database.
+
+It knows nothing about web pages, so migrate.py, app.py and your own
+scripts can all use it.
+
+What this file teaches (DP-900, "Relational data on Azure"):
+  1. Connecting to a PaaS database with Microsoft Entra ID (no password)
+  2. Handling a serverless database that is waking up (auto-pause)
+  3. Running T-SQL scripts that contain GO batch separators
+  4. Least privilege: borrowing a role's permissions with EXECUTE AS
+"""
+
+import os
+import re
+import time
+from contextlib import closing
+from pathlib import Path
+
+import mssql_python
+from azure.identity import DefaultAzureCredential
+from dotenv import load_dotenv
+
+load_dotenv()  # copies the values in .env into environment variables
+
+HERE = Path(__file__).parent
+SQL_DIR = HERE / "sql"
+
+# The only users the app may impersonate. Never take a user name from typing.
+DEMO_USERS = ("demo_reader", "demo_clerk")
+
+
+# ---------------------------------------------------------------------------
+# 1. Settings: read from .env, never hard-coded
+# ---------------------------------------------------------------------------
+def get_settings() -&gt; dict:
+    """Return the server and database names, failing early with a clear message.
+
+    AZURE_SQL_CONNECTION_STRING is an advanced override (for example a local
+    SQL Server or a Docker container). Most learners leave it empty.
+    """
+    override = os.getenv("AZURE_SQL_CONNECTION_STRING", "").strip()
+    if override:
+        return {"connection_string": override, "server": "(custom connection string)", "database": ""}
+
+    server = os.getenv("AZURE_SQL_SERVER", "").strip()
+    database = os.getenv("AZURE_SQL_DATABASE", "").strip()
+    missing = [name for name, value in (("AZURE_SQL_SERVER", server), ("AZURE_SQL_DATABASE", database))
+               if not value]
+    if missing:
+        raise RuntimeError(f"Missing settings: {', '.join(missing)}. "
+                           "Copy .env.example to .env and fill in your values (see step 5).")
+    if not server.endswith(".database.windows.net"):
+        server += ".database.windows.net"  # accept the short name too
+    return {"server": server, "database": database}
+
+
+def connection_string(settings: dict) -&gt; str:
+    """Where the database is, and how to talk to it.
+
+    There is no user name or password in here: identity comes from Microsoft
+    Entra ID through the token provider in connect().
+    """
+    if settings.get("connection_string"):
+        return settings["connection_string"]
+    return (f"Server=tcp:{settings['server']},1433;"
+            f"Database={settings['database']};"
+            "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30")
+
+
+# ---------------------------------------------------------------------------
+# 2. Connect, waiting for a paused database to wake up
+# ---------------------------------------------------------------------------
+_credential = None
+
+
+def _token_provider():
+    """One shared Entra ID credential.
+
+    On your laptop DefaultAzureCredential finds your 'az login'. Deployed in
+    Azure, the same line finds the app's managed identity. No code change.
+    """
+    global _credential
+    if _credential is None:
+        _credential = DefaultAzureCredential(exclude_interactive_browser_credential=True)
+    return _credential
+
+
+WAKING_UP = ("40613", "not currently available", "40501", "service is currently busy")
+
+
+def connect(autocommit: bool = True, attempts: int = 6, wait_seconds: int = 10):
+    """Open a connection. Retries while a serverless database resumes.
+
+    The free-offer database is *serverless*: after an hour or so with no
+    connections it pauses, and you pay nothing for compute. The first
+    connection after that wakes it up, which can take up to a minute and
+    fails with error 40613 in the meantime. Production code retries; so do we.
+    """
+    settings = get_settings()
+    kwargs = {} if settings.get("connection_string") else {"token_provider": _token_provider()}
+    for attempt in range(1, attempts + 1):
+        try:
+            return mssql_python.connect(connection_string(settings), autocommit=autocommit, **kwargs)
+        except mssql_python.Error as exc:
+            if attempt &lt; attempts and any(sign in str(exc) for sign in WAKING_UP):
+                time.sleep(wait_seconds)  # the database is resuming: wait, then try again
+                continue
+            raise
+    raise RuntimeError("unreachable")
+
+
+# ---------------------------------------------------------------------------
+# 3. Running SQL: whole scripts, single queries, procedures
+# ---------------------------------------------------------------------------
+def split_batches(script: str) -&gt; list[str]:
+    """Split a T-SQL script on lines that contain only GO.
+
+    Batches that hold nothing but comments are dropped: there's nothing to run.
+    """
+    batches = re.split(r"^\s*GO\s*;?\s*$", script, flags=re.I | re.M)
+    has_code = lambda b: any(line.strip() and not line.strip().startswith("--") for line in b.splitlines())
+    return [b.strip() for b in batches if has_code(b)]
+
+
+def run_script(conn, name: str) -&gt; int:
+    """Run sql/&lt;name&gt; batch by batch. Returns how many batches ran."""
+    batches = split_batches((SQL_DIR / name).read_text(encoding="utf-8"))
+    with closing(conn.cursor()) as cur:
+        for batch in batches:
+            cur.execute(batch)
+    return len(batches)
+
+
+def _results(cur) -&gt; tuple[list[str], list[tuple]]:
+    """Columns and rows of the last result set that has any (or empty)."""
+    columns, rows = [], []
+    while True:
+        if cur.description:
+            columns = [d[0] for d in cur.description]
+            rows = [tuple(r) for r in cur.fetchall()]
+        if not cur.nextset():
+            return columns, rows
+
+
+def run_query(conn, sql: str, params: tuple = ()) -&gt; tuple[list[str], list[tuple]]:
+    """Run SQL as yourself (the database admin) and return (columns, rows)."""
+    with closing(conn.cursor()) as cur:
+        cur.execute(sql, params)
+        return _results(cur)
+
+
+def run_as(conn, user: str, sql: str, params: tuple = ()) -&gt; tuple[list[str], list[tuple]]:
+    """Run SQL with ANOTHER user's permissions, then switch back.
+
+    EXECUTE AS USER ... WITH COOKIE means only someone holding the cookie
+    (this function) can switch back with REVERT. If the SQL you type contains
+    REVERT on its own, the database refuses it, so typed SQL can never climb
+    back up to your admin rights.
+    """
+    if user not in DEMO_USERS:  # the name goes into SQL text, so only allow known names
+        raise ValueError(f"Unknown demo user: {user}")
+    with closing(conn.cursor()) as cur:
+        cur.execute("SET NOCOUNT ON; DECLARE @cookie VARBINARY(8000); "
+                    f"EXECUTE AS USER = '{user}' WITH COOKIE INTO @cookie; SELECT @cookie;")
+        cookie = cur.fetchone()[0]
+        try:
+            cur.execute(sql, params)
+            return _results(cur)
+        finally:
+            cur.execute("DECLARE @cookie VARBINARY(8000) = ?; REVERT WITH COOKIE = @cookie;", (cookie,))
+
+
+def load_queries() -&gt; dict[str, str]:
+    """Split queries.sql on its '-- name:' lines into {title: sql}."""
+    text = (SQL_DIR / "queries.sql").read_text(encoding="utf-8")
+    parts = re.split(r"^-- name:\s*(.+)$", text, flags=re.M)
+    return {title.strip(): sql.strip() for title, sql in zip(parts[1::2], parts[2::2])}
+
+
+def enrol(conn, email: str, batch_code: str, amount_inr: int, as_user: str = "demo_clerk"):
+    """Call the stored procedure as a clerk, who has no rights on the tables themselves."""
+    return run_as(conn, as_user, "EXEC dbo.usp_enrol_student @email = ?, @batch_code = ?, @amount_inr = ?",
+                  (email, batch_code, amount_inr))
+
+
+# ---------------------------------------------------------------------------
+# 4. Turn technical errors into messages a learner can act on
+# ---------------------------------------------------------------------------
+def friendly_error(exc: Exception) -&gt; str:
+    text = str(exc)
+    ip = re.search(r"IP address '([\d.]+)'", text)
+    if "is not allowed to access the server" in text or "40615" in text:
+        where = f" ({ip.group(1)})" if ip else ""
+        return (f"🧱 The server's firewall blocked your laptop's IP address{where}. Portal → your SQL server → "
+                "Networking → Add your client IPv4 address → Save, wait a minute, then try again.")
+    if any(sign in text for sign in WAKING_UP):
+        return "😴 The database is paused and still waking up. Wait a minute and try again."
+    if "DefaultAzureCredential" in text or "CredentialUnavailable" in text or "az login" in text:
+        return "🔑 Couldn't get a sign-in token. Run `az login` in the terminal, then restart the app."
+    if "Login failed" in text or "18456" in text:
+        return ("🔑 Login failed. The account you used in `az login` must be the server's Microsoft Entra admin "
+                "(Portal → SQL server → Microsoft Entra ID). Check `az account show`.")
+    if "Cannot open database" in text or "4060" in text:
+        return "🔍 That database doesn't exist on this server. Check AZURE_SQL_DATABASE in .env."
+    if "No such host" in text or "server was not found" in text or "getaddrinfo" in text:
+        return "🌐 Server not found. Check AZURE_SQL_SERVER in .env, for example sql-rrdata-priya.database.windows.net."
+    if "permission was denied" in text:
+        return f"🛡️ Permission denied, as the role intends: {text.split('[SQL Server]')[-1].strip()}"
+    if "revert" in text.lower() or "cookie" in text.lower():
+        return "🛡️ Refused: typed SQL can't switch back to the admin's rights. That's the point of the cookie."
+    return f"⚠️ {text.split('[SQL Server]')[-1].strip()}"<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write <code>migrate.py</code> and run it.</strong>
+      <pre data-file="migrate.py"><code class="lang-py"><!--code:mini-03-azure-sql/migrate.py-->"""
+migrate.py - move BrightPath's database from SQLite (M2) to Azure SQL Database.
+
+Run it with:  python migrate.py
+It (re)creates the schema, procedure and roles in Azure SQL, copies every row
+from your M2 brightpath.db, then RECONCILES: counts and totals on both sides
+must match before anyone trusts the new database.
+"""
+
+import os
+import sqlite3
+import sys
+from datetime import date
+from pathlib import Path
+
+import azure_sql
+
+sys.stdout.reconfigure(errors="replace")  # some Windows terminals can't print every character
+
+# Parents before children: a batch can't arrive before its course and trainer exist
+TABLES = ["students", "courses", "trainers", "batches", "enrolments"]
+IDENTITY_TABLES = {"students", "trainers", "enrolments"}   # Azure SQL numbers these itself
+DATE_COLUMNS = {"start_date", "enrolled_on"}               # text in SQLite, DATE in Azure SQL
+
+
+def sqlite_path() -&gt; Path:
+    path = Path(os.getenv("SQLITE_PATH", "../brightpath-enrolment-db/brightpath.db"))
+    if not path.is_absolute():
+        path = (Path(__file__).parent / path).resolve()
+    if not path.exists():
+        sys.exit(f"Can't find the M2 database at {path}.\n"
+                 "Run 'python build_db.py' in your M2 folder, or set SQLITE_PATH in .env.")
+    return path
+
+
+def read_sqlite(path: Path) -&gt; dict[str, tuple[list[str], list[tuple]]]:
+    """Every table as (column names, rows), with date text turned into real dates."""
+    source = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    data = {}
+    for table in TABLES:
+        cur = source.execute(f"SELECT * FROM {table}")  # table names come from our own list
+        columns = [d[0] for d in cur.description]
+        rows = [tuple(date.fromisoformat(v) if c in DATE_COLUMNS else v for c, v in zip(columns, row))
+                for row in cur.fetchall()]
+        data[table] = (columns, rows)
+    source.close()
+    return data
+
+
+def copy_rows(conn, data) -&gt; None:
+    """Insert everything in ONE transaction: the new database is complete or empty."""
+    cur = conn.cursor()
+    for table in TABLES:
+        columns, rows = data[table]
+        if table in IDENTITY_TABLES:
+            # Keep the SQLite ids, so every foreign key still points at the right row
+            cur.execute(f"SET IDENTITY_INSERT dbo.{table} ON")
+        placeholders = ", ".join("?" for _ in columns)
+        cur.executemany(f"INSERT INTO dbo.{table} ({', '.join(columns)}) VALUES ({placeholders})", rows)
+        if table in IDENTITY_TABLES:
+            cur.execute(f"SET IDENTITY_INSERT dbo.{table} OFF")
+    cur.close()
+
+
+CHECKS = {  # the same question asked of both databases
+    "students":   "SELECT COUNT(*) FROM {p}students",
+    "courses":    "SELECT COUNT(*) FROM {p}courses",
+    "trainers":   "SELECT COUNT(*) FROM {p}trainers",
+    "batches":    "SELECT COUNT(*) FROM {p}batches",
+    "enrolments": "SELECT COUNT(*) FROM {p}enrolments",
+    "total paid (INR)": "SELECT SUM(amount_paid_inr) FROM {p}enrolments",
+    "total fees due (INR)": "SELECT SUM(due_inr) FROM {p}v_fee_due",
+}
+
+
+def reconcile(path: Path, conn) -&gt; bool:
+    """Compare counts and totals. Returns True if everything matches."""
+    source = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    ok = True
+    print(f"\n{'check':&lt;22}{'SQLite':&gt;10}{'Azure SQL':&gt;12}")
+    for label, sql in CHECKS.items():
+        before = source.execute(sql.format(p="")).fetchone()[0]
+        _, rows = azure_sql.run_query(conn, sql.format(p="dbo."))
+        after = rows[0][0]
+        match = before == after
+        ok &amp;= match
+        print(f"{label:&lt;22}{before:&gt;10}{after:&gt;12}  {'✓' if match else '✗ MISMATCH'}")
+    source.close()
+    return ok
+
+
+def main() -&gt; None:
+    path = sqlite_path()
+    data = read_sqlite(path)
+    print(f"Read {sum(len(rows) for _, rows in data.values())} rows from {path.name}")
+
+    try:
+        with azure_sql.connect() as conn:  # autocommit: each DDL batch takes effect at once
+            for script in ("schema.sql", "procedures.sql", "security.sql"):
+                print(f"Running {script}: {azure_sql.run_script(conn, script)} batch(es)")
+
+        with azure_sql.connect(autocommit=False) as conn:  # commits on success, rolls back on error
+            copy_rows(conn, data)
+        print("Copied all rows in one transaction.")
+
+        with azure_sql.connect() as conn:
+            ok = reconcile(path, conn)
+    except Exception as exc:  # show the cause in plain words, not a stack trace
+        sys.exit(azure_sql.friendly_error(exc) if not isinstance(exc, RuntimeError) else str(exc))
+
+    print("\nMigration verified. ✅" if ok else "\nSomething doesn't match. Don't switch over yet. ❌")
+
+
+if __name__ == "__main__":
+    main()<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python migrate.py</code></pre>
+      <div class="you-should-see">
+        <code>Read 80 rows from brightpath.db</code>, the three scripts with 4, 1 and 4 batches, <code>Copied all rows in one transaction.</code>, then a reconciliation table where every line ends in ✓: students 22, courses 7, trainers 4, batches 8, enrolments 39, total paid 346000, total fees due 117500. Last line: <code>Migration verified. ✅</code>. If the database was paused, the first connection takes up to a minute.
+      </div>
+      <p>The script is safe to run again: <code>schema.sql</code> drops and recreates the tables, and <code>security.sql</code> only creates what is missing.</p>
+    </li>
+
+    <li><strong>Write the app and run it.</strong>
+      <pre data-file="app.py"><code class="lang-py"><!--code:mini-03-azure-sql/app.py-->"""
+app.py - BrightPath's enrolment database, now on Azure SQL Database.
+
+Run it with:  streamlit run app.py
+Every database call lives in azure_sql.py; this file only arranges the page.
+"""
+
+from contextlib import closing
+
+import pandas as pd
+import streamlit as st
+
+import azure_sql
+
+st.set_page_config(page_title="BrightPath on Azure SQL", page_icon="☁️", layout="wide")
+st.title("☁️ BrightPath Enrolments on Azure SQL Database")
+st.caption("The M2 database, moved to a managed cloud service: same design, new home.")
+
+try:
+    settings = azure_sql.get_settings()
+except RuntimeError as exc:
+    st.error(str(exc))
+    st.stop()
+
+
+def table(columns, rows):
+    st.dataframe(pd.DataFrame([list(r) for r in rows], columns=columns), hide_index=True, width="stretch")
+
+
+def attempt(action):
+    """Open a connection, run action(conn), show any error in plain words."""
+    try:
+        with closing(azure_sql.connect()) as conn:
+            return action(conn)
+    except Exception as exc:
+        st.error(azure_sql.friendly_error(exc))
+        return None
+
+
+tab_where, tab_sql, tab_proc, tab_roles = st.tabs(
+    ["1 · Where is my data?", "2 · Ask in T-SQL", "3 · Stored procedure", "4 · Roles and permissions"])
+
+# ---------------------------------------------------------------------------
+# Tab 1: prove we're talking to Azure, and which tier
+# ---------------------------------------------------------------------------
+with tab_where:
+    st.write(f"**Server:** `{settings['server']}`  ·  **Database:** `{settings['database'] or '(from connection string)'}`")
+    if st.button("🔌 Connect and look around", type="primary"):
+        with st.spinner("Connecting… (up to a minute if the database was paused)"):
+            result = attempt(lambda conn: (
+                azure_sql.run_query(conn, "SELECT @@VERSION"),
+                azure_sql.run_query(conn, azure_sql.load_queries()["Q10 · Which database am I connected to, and which tier is it?"]),
+                azure_sql.run_query(conn, azure_sql.load_queries()["Q9 · Every table and how many rows it has (the system catalogue)"]),
+            ))
+        if result:
+            version, facts, counts = result
+            st.success("Connected with your Microsoft Entra identity. No password anywhere.")
+            st.code(version[1][0][0].splitlines()[0], language=None)
+            table(*facts)
+            table(*counts)
+            st.caption("Edition GeneralPurpose with a service objective starting GP_S_ means serverless: "
+                       "Azure runs, patches and backs up the server, and compute pauses when idle (PaaS).")
+
+# ---------------------------------------------------------------------------
+# Tab 2: named T-SQL questions, run as the read-only demo user
+# ---------------------------------------------------------------------------
+with tab_sql:
+    queries = azure_sql.load_queries()
+    title = st.selectbox("Pick a question", list(queries))
+    sql = st.text_area("T-SQL (edit it, or write your own)", value=queries[title], height=200, key=title)
+    st.caption("Runs as **demo_reader**, a member of the report_reader role: it can read everything and change nothing.")
+    if st.button("▶ Run as demo_reader", type="primary"):
+        result = attempt(lambda conn: azure_sql.run_as(conn, "demo_reader", sql))
+        if result:
+            table(*result)
+            st.caption(f"{len(result[1])} row(s)")
+
+# ---------------------------------------------------------------------------
+# Tab 3: the stored procedure, called by a clerk
+# ---------------------------------------------------------------------------
+with tab_proc:
+    st.write("Enrol a student through `dbo.usp_enrol_student`, as **demo_clerk**. "
+             "The clerk has no rights on any table, only EXECUTE on this procedure.")
+    col1, col2, col3 = st.columns(3)
+    email = col1.text_input("Student email", "riya.kapoor@example.com")
+    batch = col2.text_input("Batch code", "DA-201-MAR")
+    amount = col3.number_input("Amount paid (₹)", value=18000, step=500)
+    st.caption("Try a negative amount: step 1 (insert) succeeds, step 2 (payment) breaks a CHECK rule, "
+               "and the whole transaction rolls back. Try the same enrolment twice: UNIQUE refuses it.")
+    if st.button("📝 Enrol"):
+        result = attempt(lambda conn: azure_sql.enrol(conn, email, batch, int(amount)))
+        if result:
+            st.success("Committed.")
+            table(*result)
+
+# ---------------------------------------------------------------------------
+# Tab 4: what each role can and can't do
+# ---------------------------------------------------------------------------
+TRIALS = [
+    ("demo_reader", "Read the students table", "SELECT TOP (3) full_name, city FROM dbo.students"),
+    ("demo_reader", "Delete a student", "DELETE FROM dbo.students WHERE email = 'riya.kapoor@example.com'"),
+    ("demo_reader", "Switch back to admin with a plain REVERT", "REVERT"),
+    ("demo_clerk", "Read the students table", "SELECT TOP (3) full_name, city FROM dbo.students"),
+    ("demo_clerk", "Change a course fee directly", "UPDATE dbo.courses SET fee_inr = 1 WHERE course_code = 'DA-201'"),
+]
+with tab_roles:
+    st.write("Each button runs one statement as a demo user. The database, not this app, decides.")
+    for i, (user, label, trial_sql) in enumerate(TRIALS):
+        with st.container(border=True):
+            st.markdown(f"**{user}** · {label}")
+            st.code(trial_sql, language="sql")
+            if st.button("Try it", key=f"trial{i}"):
+                try:
+                    with closing(azure_sql.connect()) as conn:
+                        columns, rows = azure_sql.run_as(conn, user, trial_sql)
+                    st.write(f"✅ Allowed ({len(rows)} row(s) returned)")
+                except Exception as exc:
+                    st.write(azure_sql.friendly_error(exc))<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">streamlit run app.py</code></pre>
+      <ul>
+        <li><b>1 · Where is my data?</b>: select <b>Connect and look around</b>. <span class="muted">The version line starts <code>Microsoft SQL Azure</code>; the edition is <code>GeneralPurpose</code> with a service objective starting <code>GP_S_</code> (serverless); the row counts match the reconciliation.</span></li>
+        <li><b>2 · Ask in T-SQL</b>: run Q1 to Q8. <span class="muted">Q7 counts days with <code>DATEDIFF</code>, which SQLite couldn't do on text dates.</span></li>
+        <li><b>3 · Stored procedure</b>: enrol Riya in <code>DA-201-MAR</code> for ₹18,000. Then try −100, then the same enrolment again. <span class="muted">Committed; then rolled back by <code>ck_enrolments_paid</code>; then refused by <code>uq_enrolments_student_batch</code>.</span></li>
+        <li><b>4 · Roles and permissions</b>: <b>Try it</b> on each row. <span class="muted">The reader can read but not delete; a plain <code>REVERT</code> is refused because of the cookie; the clerk can't read tables or change a fee.</span></li>
+      </ul>
+    </li>
+
+    <li><strong>Look at it in the portal.</strong> Open the database and select <b>Query editor (preview)</b>, sign in with Entra ID, and run <code>SELECT * FROM dbo.v_batch_fill;</code>. Then open <b>Compute + storage</b> to see the serverless settings and the auto-pause delay, and the Overview's <b>Free amount remaining</b>.
+      <div class="you-should-see">the same eight batches as Q5. If the editor says your IP is blocked, it offers to add a firewall rule for it.</div>
+    </li>
+
+    <li><strong>Optional: add a real colleague.</strong> If you have a second account in the same Microsoft Entra tenant (a classmate in your college tenant, or a test user you create), run this in the Query editor, signed in as the admin:
+      <pre data-shell="Query editor (T-SQL)"><code class="lang-sql">CREATE USER [classmate@yourcollege.edu] FROM EXTERNAL PROVIDER;
+ALTER ROLE report_reader ADD MEMBER [classmate@yourcollege.edu];</code></pre>
+      Your colleague needs their own firewall rule (their IP), then they can sign in with the Query editor or VS Code. They can run every question, and get “permission denied” on any change. Remove them afterwards with <code>DROP USER [classmate@yourcollege.edu];</code>.
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">credential = DefaultAzureCredential(
+    exclude_interactive_browser_credential=True)
+mssql_python.connect(conn_str,
+    token_provider=credential)</code></pre>
+      <div class="why"><p><strong>Keyless sign-in.</strong> The connection string has the server and database names, and nothing secret. The driver asks the credential for a token each time it needs one. On your laptop that comes from <code>az login</code>; deployed in Azure (N1), the same code uses a managed identity.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">if attempt &lt; attempts and any(
+        sign in str(exc) for sign in WAKING_UP):
+    time.sleep(wait_seconds)</code></pre>
+      <div class="why"><p><strong>Serverless wakes up slowly.</strong> A paused database answers the first connection with error 40613 (“not currently available”) while it resumes. Retrying for about a minute is the documented fix. Other errors, like a firewall block, are not retried: waiting won't help.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">SET XACT_ABORT ON;
+BEGIN TRY
+  BEGIN TRANSACTION;
+    INSERT ... ; UPDATE ... ;
+  COMMIT;
+END TRY
+BEGIN CATCH
+  IF @@TRANCOUNT &gt; 0 ROLLBACK;
+  THROW;
+END CATCH</code></pre>
+      <div class="why"><p><strong>The M2 transaction, now inside the database.</strong> Any error rolls back both steps, and <code>THROW</code> passes the original message (for example the <code>ck_enrolments_paid</code> rule) back to the app. Every program that enrols a student gets the same behaviour, because it lives in one place.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">GRANT SELECT ON SCHEMA::dbo TO report_reader;
+GRANT EXECUTE ON OBJECT::dbo.usp_enrol_student
+  TO enrolment_clerk;</code></pre>
+      <div class="why"><p><strong>Least privilege with roles.</strong> Permissions go to roles; people go into roles. The clerk has no rights on any table, yet the procedure can still write to them: the procedure and the tables have the same owner (<code>dbo</code>), so SQL Server doesn't check the caller again inside it. This is called <em>ownership chaining</em>.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">EXECUTE AS USER = 'demo_reader'
+  WITH COOKIE INTO @cookie;
+-- the question runs here
+REVERT WITH COOKIE = @cookie;</code></pre>
+      <div class="why"><p><strong>Borrowing a role safely.</strong> The app connects as you (the admin) but runs your typed query with demo_reader's permissions. The cookie means only the app, which holds it, can switch back. That's why a plain <code>REVERT</code> typed in tab 4 is refused.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">cur.execute(f"SET IDENTITY_INSERT dbo.{table} ON")
+cur.executemany(insert_sql, rows)</code></pre>
+      <div class="why"><p><strong>Keeping the ids.</strong> Normally <code>IDENTITY</code> numbers rows itself. During a migration you switch that off for a moment so student 7 is still student 7, and every enrolment still points at the right student. The table name comes from our own fixed list, never from user input.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · M3 Move to Azure SQL <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>You are helping me migrate a small SQLite database to Azure SQL Database. Explain each step as you go.
+
+CONTEXT
+- The SQLite database is ../brightpath-enrolment-db/brightpath.db with tables students, courses, trainers, batches,
+  enrolments and views v_batch_fill, v_fee_due (open it and read the schema first).
+- The Azure SQL Database already exists (free offer, serverless) with Microsoft Entra-only authentication.
+  I am the Entra admin and I have run `az login`. Server and database names are in .env.
+
+TECH STACK (use exactly these)
+- Python 3.11+, mssql-python (NOT pyodbc), azure-identity (DefaultAzureCredential), python-dotenv, Streamlit 1.50+
+
+FILES TO CREATE
+- sql/schema.sql: the SQLite schema translated to T-SQL (IDENTITY, NVARCHAR, DATE, named constraints, GO batches,
+  DROP ... IF EXISTS so it can be re-run)
+- sql/procedures.sql: dbo.usp_enrol_student(@email, @batch_code, @amount_inr) with XACT_ABORT, TRY/CATCH and THROW
+- sql/security.sql: roles report_reader (SELECT on schema dbo) and enrolment_clerk (EXECUTE on the procedure only),
+  users demo_reader and demo_clerk WITHOUT LOGIN added to them; idempotent
+- sql/queries.sql: 10 named queries ("-- name: Qn · title"), including TOP, DATEDIFF, FORMAT and the system catalogue
+- azure_sql.py: connect() with token_provider=DefaultAzureCredential and retries for error 40613; run_script() that
+  splits on GO; run_as(user, sql) using EXECUTE AS USER ... WITH COOKIE and REVERT WITH COOKIE, allowed only for the
+  two demo users; friendly_error() for firewall, login and permission errors
+- migrate.py: run the three scripts, copy all rows in ONE transaction with SET IDENTITY_INSERT, then compare row counts,
+  total paid and total fees due between SQLite and Azure SQL
+- app.py: four tabs (connection facts, T-SQL box run as demo_reader, the procedure run as demo_clerk, permission trials)
+
+RULES
+- No passwords, keys or Authentication= settings anywhere. .env is in .gitignore.
+- All values go in through ? placeholders.
+
+DEFINITION OF DONE
+1. python migrate.py prints a reconciliation where every line matches.
+2. In the app, demo_reader cannot DELETE, and demo_clerk cannot SELECT from a table.
+3. git status does not show .env.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it put a password or <code>Authentication=ActiveDirectoryPassword</code> in the connection string? Did it grant the clerk <code>INSERT</code> on the tables “to make it work”? Did it check the migration with numbers?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python migrate.py</code></td><td>Every reconciliation line ✓; 22 / 7 / 4 / 8 / 39; 346000 paid; 117500 due</td></tr>
+        <tr><td>Run <code>python migrate.py</code> a second time</td><td>Same result: the scripts are re-runnable</td></tr>
+        <tr><td>Tab 1</td><td><code>GeneralPurpose</code>, service objective <code>GP_S_…</code></td></tr>
+        <tr><td>Tab 2: <code>DELETE FROM dbo.students</code></td><td>The DELETE permission was denied</td></tr>
+        <tr><td>Tab 3: Riya, ₹18,000 → −100 → ₹18,000 again</td><td>Committed → rolled back (CHECK) → refused (UNIQUE)</td></tr>
+        <tr><td>Tab 4: all five trials</td><td>Allowed, denied, refused (cookie), denied, denied</td></tr>
+        <tr><td>Remove your IP's firewall rule, then connect</td><td>A friendly message naming your IP (add the rule back)</td></tr>
+        <tr><td><code>git status</code></td><td><code>.env</code> not listed</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary><code>Client with IP address '…' is not allowed to access the server</code></summary><p>Your public IP changed (home vs college Wi-Fi, mobile hotspot). Server → <b>Networking</b> → <b>Add your client IPv4 address</b> → <b>Save</b>. Wait a minute and try again.</p></details>
+  <details class="fix"><summary><code>Database '…' is not currently available</code> (40613)</summary><p>The serverless database is resuming from auto-pause. The code retries for about a minute. If it still fails, check the Overview page: if the free monthly amount is used up, the database stays paused until next month.</p></details>
+  <details class="fix"><summary><code>Login failed for user '&lt;token-identified principal&gt;'</code> (18456)</summary><p>The account you used with <code>az login</code> isn't the server's Entra admin or a user in the database. Check the server's <b>Microsoft Entra ID</b> page, or <code>az account show</code> to see who you are signed in as.</p></details>
+  <details class="fix"><summary><code>DefaultAzureCredential failed to retrieve a token</code></summary><p>Run <code>az login</code> in the same terminal, then restart the app. If you have several directories, add <code>--tenant</code>.</p></details>
+  <details class="fix"><summary><code>Cannot open database "…" requested by the login</code> (4060)</summary><p>The database name in <code>.env</code> doesn't match. It's <code>brightpath</code>, not the server name.</p></details>
+  <details class="fix"><summary><code>Can't find the M2 database</code></summary><p>Run <code>python build_db.py</code> in your M2 folder, or set <code>SQLITE_PATH</code> in <code>.env</code> to the full path of <code>brightpath.db</code>.</p></details>
+  <details class="fix"><summary>Corporate network: the connection times out</summary><p>Azure SQL uses port 1433. Some office networks block it. Try another network, such as a phone hotspot.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>A company runs 40 databases on one SQL Server, with SQL Agent jobs and cross-database queries. They want to stop patching servers. Which service?</summary><p><strong>Azure SQL Managed Instance</strong>: PaaS, with near-complete SQL Server compatibility at the instance level.</p></details>
+  <details class="check"><summary>Which service gives the most control, including the operating system?</summary><p><strong>SQL Server on Azure Virtual Machines</strong> (IaaS). You also get all the patching and backup work.</p></details>
+  <details class="check"><summary>Is Azure SQL Database IaaS or PaaS?</summary><p><strong>PaaS.</strong> Microsoft manages the server, patching, backups and high availability.</p></details>
+  <details class="check"><summary>A team's app uses PostgreSQL extensions. Which Azure service fits?</summary><p><strong>Azure Database for PostgreSQL</strong> (flexible server).</p></details>
+  <details class="check"><summary>Which kind of SQL statement is <code>GRANT</code>?</summary><p><strong>DCL</strong>, Data Control Language, with <code>REVOKE</code> and <code>DENY</code>.</p></details>
+  <details class="check"><summary>Why give clerks EXECUTE on a procedure instead of INSERT on tables?</summary><p>Least privilege: they can only enrol people the approved way, with the procedure's checks, and can't change anything else.</p></details>
+  <details class="check"><summary>What does a server-level firewall rule do?</summary><p>It allows connections from a range of IP addresses. Everything else is refused before sign-in is even attempted.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li>Stop the app with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+    <li><strong>Keep the database</strong> if you're going on to N4 and P2. With the free offer and auto-pause at the limit it costs nothing. Check the Overview page's free amount now and then.</li>
+    <li>If you didn't use the free offer, delete the database (and the server) now: portal → the database → <b>Delete</b>. See <a href="../setup/costs.html#cleanup">S4</a>.</li>
+    <li>Remove firewall rules for networks you no longer use.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/mini-03-azure-sql/</code>. Write “What I learned” in your own words.</li>
+    <li><strong>Screenshots</strong>: the reconciliation output and tab 4. Blur your server name and IP address before saving <code>docs/screenshot.png</code>.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested repository name: <code>brightpath-azure-sql</code>. Check that <code>.env</code> is <em>not</em> in the commit.</li>
+    <li><strong>Topics</strong>: <code>azure-sql</code> <code>t-sql</code> <code>sql-server</code> <code>entra-id</code> <code>python</code> <code>dp-900</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Migrated a relational database from SQLite to Azure SQL Database (serverless), translating the schema to T-SQL and verifying the move by reconciling row counts and financial totals. Secured it with Microsoft Entra-only authentication, least-privilege database roles and a stored procedure for all enrolment writes.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>“I moved a database to Azure and proved nothing was lost: 22 students, 39 enrolments and ₹3,46,000 matched to the rupee on both sides. No passwords anywhere: it signs in with Microsoft Entra ID. Clerks can enrol students but can't touch a fee, because the database won't let them. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #AzureSQL #DP900”</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>Point-in-time restore</h4><p>Delete a student in the Query editor, then use <b>Restore</b> on the database to create a copy from five minutes earlier. Automatic backups are part of PaaS.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>A fee-change audit</h4><p>Add a <code>fee_history</code> table and a procedure <code>usp_change_fee</code> that records old and new fee. Grant it to a new <code>finance</code> role only.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Query Performance Insight</h4><p>Run Q3 fifty times in a loop, then open <b>Query Performance Insight</b> in the portal and find it. This is daily work for a DP-300 DBA.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Row-level security</h4><p>Give each office's counsellors only their own city's students with a security policy. (N4 does this properly.)</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Same migration, PostgreSQL</h4><p>Create an Azure Database for PostgreSQL flexible server (check the cost first), translate <code>schema.sql</code> again and list the differences from T-SQL.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Deploy the app</h4><p>Run the app on Azure App Service with a managed identity, and add that identity as a database user with <code>FROM EXTERNAL PROVIDER</code>. No code change needed.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong><a href="mini-04-storage-locker.html">M4 · Storage Locker</a></strong>: not all data fits in tables. ShopNest's exports, photos and reviews go into Azure Storage: blob containers, a data-lake folder layout, access tiers, share links and Table storage.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

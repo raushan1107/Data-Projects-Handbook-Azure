@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The RR Data Studio story · Build, Ship, Get Hired · Data</title>
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="story">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Start here · 02</p>
+  <h1>The RR Data Studio story</h1>
+  <p class="lead">You are not building toy demos. You have just joined the data team at a small studio that solves real problems for real kinds of businesses. Each project in this handbook is one client request, and each one adds a layer to the same growing data platform.</p>
+
+  <h2>Your first day</h2>
+  <div class="card persona">
+    <div class="avatar">👨‍🏫</div>
+    <div>
+      <p><strong>Raushan</strong>, founder of <strong>RR Data Studio</strong>:</p>
+      <p>"Welcome to the data team. Every AI feature, every dashboard and every report our clients ask for stands on one thing: data that is stored in the right shape, in the right place, and that people can trust. Our three clients are at very different stages. One still runs on a spreadsheet, one has more files than it can read, and one holds personal data it must protect. You'll start by looking at their raw data, and by the end you'll have built them a platform. On the way you'll work as an analyst, a database administrator and a data engineer, because DP-900 expects you to know what each one does. And I'll always tell you <em>why</em> we design something the way we do."</p>
+    </div>
+  </div>
+
+  <h2>The clients</h2>
+  <div class="grid">
+    <div class="card">
+      <span class="chip edu">Education</span>
+      <h3>BrightPath Institute</h3>
+      <p>A training institute in Noida with 40 courses and 3,000 students a year. Admissions has run on one shared spreadsheet for six years.</p>
+      <p><strong>Pain:</strong> fees and dates that disagree between rows, no way to see which batches are filling up, and mentors who only find out a student is struggling after they drop out.</p>
+      <p class="muted">Projects: M2, M3, N2, P2</p>
+    </div>
+    <div class="card">
+      <span class="chip shop">E-commerce</span>
+      <h3>ShopNest</h3>
+      <p>A growing online store for home and kitchen products, with 2,500 products and around 50,000 orders a year, plus photos, reviews and daily exports from three systems.</p>
+      <p><strong>Pain:</strong> data scattered in files nobody can query, reports built by hand every Monday, and no idea what is selling <em>right now</em> during a sale.</p>
+      <p class="muted">Projects: M1, M4, M6, N1, N3, P1</p>
+    </div>
+    <div class="card">
+      <span class="chip career">Careers</span>
+      <h3>RR Skillverse Careers</h3>
+      <p>The careers track of <a href="https://rrskillverse.in" target="_blank" rel="noopener">RR Skillverse</a>, matching learners with jobs and tracking their skills.</p>
+      <p><strong>Pain:</strong> job posts and learner profiles that don't fit neatly into tables, and personal data (phones, emails, salaries) that only the right people should see.</p>
+      <p class="muted">Projects: M5, N4</p>
+    </div>
+  </div>
+  <p class="muted">BrightPath Institute and ShopNest are fictional companies, and all their data in this handbook is generated or made up. Their problems are real: these are the requests data teams get every week. The careers projects are learning exercises inspired by RR Skillverse, not features of the live platform.</p>
+
+  <h2>The three roles you will play</h2>
+  <p>DP-900 asks you to tell these roles apart. In this handbook you do each one, so you will know them from the inside.</p>
+  <div class="grid">
+    <div class="card"><h4>🛡️ Database administrator</h4><p>Designs, secures, backs up and tunes databases, and manages who can see what. <em>You play this role in M2, M3 and N4.</em></p></div>
+    <div class="card"><h4>🔧 Data engineer</h4><p>Builds the pipelines and stores that move data from where it is created to where it is analysed, and keeps them clean and reliable. <em>M4, M5, N1, N2, N3.</em></p></div>
+    <div class="card"><h4>📊 Data analyst</h4><p>Explores data, models it for reporting and turns it into visuals that answer business questions. <em>M1, M6, and the reporting half of P1 and P2.</em></p></div>
+  </div>
+
+  <h2>One data platform, built layer by layer</h2>
+  <p>Nothing you build is thrown away. Press <b>Play</b> to watch the platform grow, one project at a time.</p>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to watch one data platform grow, project by project.">
+    <svg viewBox="0 0 900 400" role="img" aria-label="How the twelve projects build one data platform: sources, storage, processing, serving and reporting">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <text class="zone-label" x="20" y="24">Sources</text>
+      <text class="zone-label" x="205" y="24">Operational stores</text>
+      <text class="zone-label" x="430" y="24">Analytical stores</text>
+      <text class="zone-label" x="700" y="24">Reporting</text>
+
+      <g class="node local" id="g-m1"><rect x="15" y="40" width="165" height="60" rx="10"/><text x="97" y="66" text-anchor="middle">M1 Raw files</text><text class="sub" x="97" y="85" text-anchor="middle">CSV · JSON · Parquet</text></g>
+      <g class="node local" id="g-sheet"><rect x="15" y="125" width="165" height="60" rx="10"/><text x="97" y="151" text-anchor="middle">Spreadsheet</text><text class="sub" x="97" y="170" text-anchor="middle">BrightPath admissions</text></g>
+      <g class="node" id="g-n3s"><rect x="15" y="290" width="165" height="60" rx="10"/><text x="97" y="316" text-anchor="middle">Live events</text><text class="sub" x="97" y="335" text-anchor="middle">orders · attendance</text></g>
+
+      <g class="node local" id="g-m2"><rect x="205" y="125" width="190" height="45" rx="10"/><text x="300" y="153" text-anchor="middle">M2 SQLite database</text></g>
+      <g class="node azure" id="g-m3"><rect x="205" y="180" width="190" height="45" rx="10"/><text x="300" y="208" text-anchor="middle">M3 Azure SQL Database</text></g>
+      <g class="node azure" id="g-m5"><rect x="205" y="235" width="190" height="45" rx="10"/><text x="300" y="263" text-anchor="middle">M5 Cosmos DB</text></g>
+
+      <g class="node azure" id="g-m4"><rect x="430" y="40" width="230" height="50" rx="10"/><text x="545" y="70" text-anchor="middle">M4 Blob + Data Lake</text></g>
+      <g class="node azure" id="g-n1"><rect x="430" y="105" width="230" height="45" rx="10"/><text x="545" y="133" text-anchor="middle">N1 Data Factory pipeline</text></g>
+      <g class="node azure" id="g-n2"><rect x="430" y="165" width="230" height="50" rx="10"/><text x="545" y="195" text-anchor="middle">N2 Fabric lakehouse</text></g>
+      <g class="node azure" id="g-n3"><rect x="430" y="290" width="230" height="60" rx="10"/><text x="545" y="316" text-anchor="middle">N3 Real-time analytics</text><text class="sub" x="545" y="335" text-anchor="middle">Event Hubs · Eventhouse</text></g>
+
+      <g class="node azure" id="g-m6"><rect x="695" y="40" width="190" height="60" rx="10"/><text x="790" y="66" text-anchor="middle">M6 Power BI</text><text class="sub" x="790" y="85" text-anchor="middle">star schema + DAX</text></g>
+      <g class="node secret" id="g-n4"><rect x="695" y="120" width="190" height="60" rx="10"/><text x="790" y="146" text-anchor="middle">N4 Security layer</text><text class="sub" x="790" y="165" text-anchor="middle">masking · RLS · catalogue</text></g>
+      <g class="node" id="g-p1"><rect x="695" y="205" width="190" height="50" rx="10"/><text x="790" y="235" text-anchor="middle">P1 Analytics Platform</text></g>
+      <g class="node" id="g-p2"><rect x="695" y="275" width="190" height="50" rx="10"/><text x="790" y="305" text-anchor="middle">P2 Student Success Hub</text></g>
+
+      <path class="link" id="gl-sheet" d="M180,155 L205,150"/>
+      <path class="link" id="gl-m2m3" d="M300,170 L300,180"/>
+      <path class="link" id="gl-m1m4" d="M180,70 L430,65"/>
+      <path class="link" id="gl-m4n1" d="M545,90 L545,105"/>
+      <path class="link" id="gl-n1n2" d="M545,150 L545,165"/>
+      <path class="link" id="gl-m3n1" d="M395,200 C415,200 415,130 430,128"/>
+      <path class="link" id="gl-n2m6" d="M660,185 C680,185 680,80 695,75"/>
+      <path class="link" id="gl-n3s" d="M180,320 L430,320"/>
+      <path class="link" id="gl-n2p1" d="M660,195 L695,228"/>
+      <path class="link" id="gl-n3p1" d="M660,310 C680,300 680,245 695,240"/>
+      <path class="link" id="gl-m3p2" d="M395,210 C540,250 600,290 695,300"/>
+      <path class="link" id="gl-n3p2" d="M660,330 L695,310"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["g-m1"],"text":"<b>M1.</b> You start with ShopNest's raw export and learn what shapes data comes in, and which file format suits which job."},
+        {"on":["g-sheet","gl-sheet","g-m2"],"text":"<b>M2.</b> BrightPath's spreadsheet becomes a proper relational database with keys, constraints and SQL, on your laptop."},
+        {"on":["g-m2","gl-m2m3","g-m3"],"text":"<b>M3.</b> The same database moves to the cloud: Azure SQL Database, a managed (PaaS) service."},
+        {"on":["g-m1","gl-m1m4","g-m4"],"text":"<b>M4.</b> ShopNest's files get a proper home in Azure Storage, organised as a data lake."},
+        {"on":["g-m5"],"text":"<b>M5.</b> Job posts and learner profiles don't fit tables, so they go into Cosmos DB as JSON documents."},
+        {"on":["g-m6"],"text":"<b>M6.</b> The first dashboard: a star-schema model and DAX measures in Power BI."},
+        {"on":["g-m4","g-m3","gl-m4n1","gl-m3n1","g-n1"],"text":"<b>N1.</b> A Data Factory pipeline replaces the Monday copy-paste: files land, get cleaned and load on a schedule."},
+        {"on":["g-n1","gl-n1n2","g-n2","gl-n2m6","g-m6"],"text":"<b>N2.</b> A Fabric lakehouse holds history at scale, and Power BI reads from it."},
+        {"on":["g-n3s","gl-n3s","g-n3"],"text":"<b>N3.</b> Live events stream in, and the team watches sales minute by minute instead of next week."},
+        {"on":["g-n4"],"text":"<b>N4.</b> A security layer: masking, row-level security and a catalogue, so the right people see the right data."},
+        {"on":["g-n2","g-n3","gl-n2p1","gl-n3p1","g-p1"],"text":"<b>P1.</b> Everything combined for ShopNest: bronze, silver and gold layers, a warehouse and governed reports."},
+        {"on":["g-m3","g-n3","gl-m3p2","gl-n3p2","g-p2"],"text":"<b>P2.</b> BrightPath's operational database, live attendance and reporting together, to spot students who need help."}
+      ]
+    </script>
+    <figcaption>Blue outline: Azure services. Green: on your laptop. Dashed amber: security. Each project becomes part of a bigger one.</figcaption>
+  </figure>
+
+  <h2>Why work this way?</h2>
+  <ul>
+    <li><strong>Interviews ask about problems, not tools.</strong> “I turned a spreadsheet with conflicting fees into a normalised database that rejects bad data” beats “I know SQL”.</li>
+    <li><strong>Each industry teaches different constraints.</strong> Education needs accuracy and history. E-commerce needs scale and speed. Careers needs privacy.</li>
+    <li><strong>The platform tells one story.</strong> By the end, your GitHub shows a connected set of projects that a hiring manager can follow from raw file to dashboard.</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">Make it yours</span>
+    Every project ends with <em>Take it further</em> ideas. Pick at least one per project. Recruiters see many copies of the same tutorial; a version with your own feature stands out.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

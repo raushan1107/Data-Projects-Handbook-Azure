@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build, Ship, Get Hired — The Data Projects Handbook by Raushan Ranjan</title>
+  <meta name="description" content="Hands-on data projects on Microsoft Azure that cover every DP-900 skill and bridge to DP-300, DP-600 and DP-700. From files to databases, lakehouses, real-time and Power BI, explained step by step. By Raushan Ranjan (MCT).">
+  <link rel="stylesheet" href="assets/css/book.css">
+</head>
+<body data-root="" data-page="home">
+<main>
+<div class="content wide">
+
+  <section class="hero">
+    <p class="eyebrow">The Data Projects Handbook · Free and open</p>
+    <h1>Build, Ship, Get Hired</h1>
+    <p class="lead">Twelve real-world data projects on Microsoft Azure that take you through <strong>every skill in DP-900</strong> by building, not memorising. One growing data platform, from a messy spreadsheet to a database, a data lake, a lakehouse, a live stream and a dashboard. You finish with things that run, ideas you can explain, and a GitHub portfolio.</p>
+    <div class="byline">
+      <span>Written by <strong>Raushan Ranjan (MCT)</strong></span>
+      <span>Sister handbook to <a href="https://raushan1107.github.io/From-AI-to-Agents-Handbook/" target="_blank" rel="noopener">From AI to Agents</a> and the AI Projects Handbook</span>
+      <span>Build-along videos on <a href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener">Engineering Projects with Raushan</a></span>
+    </div>
+    <div class="cta">
+      <a class="btn" href="start/how-to-use.html">Start here →</a>
+      <a class="btn ghost" href="start/dp900-map.html">See the DP-900 map</a>
+      <a class="btn ghost" href="projects/index.html">See all projects</a>
+    </div>
+  </section>
+
+  <h2 style="border-top:0">What this handbook is</h2>
+  <div class="grid two">
+    <div class="card">
+      <h3>It is…</h3>
+      <ul>
+        <li>A <strong>project book</strong>. Every chapter ends with something that runs and a repository you can show.</li>
+        <li>Mapped to <strong>DP-900 (Azure Data Fundamentals)</strong>: every skill in the exam outline is practised in at least one project. The later projects bridge to <strong>DP-300, DP-420, DP-600, DP-700</strong> and <strong>PL-300</strong>.</li>
+        <li><strong>Progressive.</strong> The same learner builds one data platform layer by layer. Each project reuses what the last one made.</li>
+        <li>Written for someone with <strong>no professional experience</strong>. Every account, install and click is spelled out.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>It is not…</h3>
+      <ul>
+        <li>A copy-paste dump. Every SQL statement and code block has a plain-English walkthrough, and every design choice says <em>why</em> it was chosen over the alternatives.</li>
+        <li>A replacement for the official course. Each project links to the matching <a href="https://learn.microsoft.com/en-us/credentials/certifications/azure-data-fundamentals/" target="_blank" rel="noopener">Microsoft Learn DP-900</a> modules. Read the concept, then come back and build it.</li>
+        <li>An official Microsoft course or an exam dump.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>How every project teaches you</h2>
+  <p>Each project follows the same loop. Press <b>Play</b> to see it.</p>
+
+  <figure class="arch" data-arch data-intro="Every project walks you round this loop once. Press <b>Play</b>.">
+    <svg viewBox="0 0 900 300" role="img" aria-label="The learning loop: Understand, See, Build, Explain, Ship, Grow">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <path class="flow" d="M150,90 C300,20 600,20 750,90" />
+      <path class="flow back" d="M750,210 C600,280 300,280 150,210" />
+
+      <g class="node" id="n-understand"><rect x="40" y="60" width="160" height="70" rx="12"/><text x="120" y="90" text-anchor="middle">📖 Understand</text><text class="sub" x="120" y="110" text-anchor="middle">DP-900 concepts</text></g>
+      <g class="node" id="n-see"><rect x="250" y="20" width="160" height="70" rx="12"/><text x="330" y="50" text-anchor="middle">🗺️ See</text><text class="sub" x="330" y="70" text-anchor="middle">data flow diagram</text></g>
+      <g class="node" id="n-build"><rect x="490" y="20" width="160" height="70" rx="12"/><text x="570" y="50" text-anchor="middle">🛠️ Build</text><text class="sub" x="570" y="70" text-anchor="middle">numbered steps</text></g>
+      <g class="node" id="n-explain"><rect x="700" y="115" width="160" height="70" rx="12"/><text x="780" y="145" text-anchor="middle">🔍 Explain</text><text class="sub" x="780" y="165" text-anchor="middle">SQL + code walkthrough</text></g>
+      <g class="node" id="n-ship"><rect x="490" y="210" width="160" height="70" rx="12"/><text x="570" y="240" text-anchor="middle">🚀 Ship</text><text class="sub" x="570" y="260" text-anchor="middle">GitHub + resume</text></g>
+      <g class="node" id="n-grow"><rect x="250" y="210" width="160" height="70" rx="12"/><text x="330" y="240" text-anchor="middle">🌱 Grow</text><text class="sub" x="330" y="260" text-anchor="middle">exam check + next layer</text></g>
+      <text class="label" x="450" y="160" text-anchor="middle">one loop per project · 12 projects</text>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["n-understand"],"text":"<b>Understand.</b> Each project starts with the client's problem and the DP-900 skills it covers, with links to the Microsoft Learn modules. Read those first if a term is new to you."},
+        {"on":["n-see"],"text":"<b>See.</b> An animated diagram shows where the data starts, every place it is stored or changed, and who reads it, before you write any code."},
+        {"on":["n-build"],"text":"<b>Build.</b> Numbered steps that assume nothing, each with a <i>You should see</i> check. A ready-made prompt for GitHub Copilot, Claude Code or Codex lets you build with an AI assistant too."},
+        {"on":["n-explain"],"text":"<b>Explain.</b> Every SQL statement and code block is paired with a plain-English explanation: what it does, which concept it proves, and what would break if you changed it."},
+        {"on":["n-ship"],"text":"<b>Ship.</b> Push to GitHub with a clean README and screenshot, delete the Azure resources you no longer need, and add the suggested resume bullet."},
+        {"on":["n-grow"],"text":"<b>Grow.</b> Exam-style quick checks, take-it-further ideas, and the next project, which adds one more layer to the same data platform."}
+      ]
+    </script>
+    <figcaption>The learning loop. The same structure repeats in every project, so you always know where you are.</figcaption>
+  </figure>
+
+  <h2>How the handbook is organised</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Part</th><th>What you do</th><th>Time</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Start here</strong></td><td>Learn how pages are laid out, meet the RR Data Studio story, see how DP-900 maps onto the projects, and learn to work with AI coding assistants responsibly.</td><td>45 min</td></tr>
+        <tr><td><strong>Setup</strong></td><td>Create Azure and GitHub accounts, install VS Code, Python and Git, create your Azure resource group, and set a budget alert. You do this once.</td><td>1–2 hours</td></tr>
+        <tr><td><strong>Mini projects</strong></td><td>One DP-900 area each: data shapes and formats, relational design and SQL, Azure SQL, Azure Storage, Cosmos DB, Power BI.</td><td>1–2 hours each</td></tr>
+        <tr><td><strong>Minor projects</strong></td><td>Two or three services combined: an ingestion pipeline, a Fabric lakehouse, real-time analytics, and data security and governance.</td><td>About 1 day each</td></tr>
+        <tr><td><strong>Major projects</strong></td><td>End-to-end, resume-ready platforms: a full analytics platform for an online store and a student-success hub for an institute.</td><td>3–5 days each</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>The twelve projects</h2>
+  <p>Each project solves a real problem for one of three clients in the <a href="start/story.html">RR Data Studio story</a>: <span class="chip edu">Education</span> <span class="chip shop">E-commerce</span> <span class="chip career">Careers</span></p>
+
+  <h3>Mini projects</h3>
+  <div class="grid">
+    <a class="card" href="projects/mini-01-data-shapes.html"><span class="kicker">M1 · Core data concepts</span><h4>Data Shapes Explorer</h4><p>Structured, semi-structured and unstructured data; CSV vs JSON vs Parquet; OLTP vs OLAP, all on your laptop.</p><div class="chips"><span class="chip shop">E-commerce</span><span class="chip live">Live</span></div></a>
+    <a class="card" href="projects/mini-02-enrolment-db.html"><span class="kicker">M2 · Relational concepts + SQL</span><h4>Enrolment Database</h4><p>Turn a messy spreadsheet into a normalised database with keys, constraints, views, indexes and transactions.</p><div class="chips"><span class="chip edu">Education</span><span class="chip live">Live</span></div></a>
+    <div class="card"><span class="kicker">M3 · Relational data on Azure</span><h4>Move to Azure SQL</h4><p>Move the enrolment database to Azure SQL Database (free offer) and compare it with Managed Instance, VMs and PostgreSQL.</p><div class="chips"><span class="chip edu">Education</span><span class="chip soon">Coming</span></div></div>
+    <div class="card"><span class="kicker">M4 · Azure Storage</span><h4>Storage Locker</h4><p>Blob containers, access tiers, a Data Lake Gen2 folder layout, file shares and Table storage for ShopNest's files.</p><div class="chips"><span class="chip shop">E-commerce</span><span class="chip soon">Coming</span></div></div>
+    <div class="card"><span class="kicker">M5 · Azure Cosmos DB</span><h4>Job Board on Cosmos DB</h4><p>JSON documents, partition keys, request units and the Cosmos DB APIs, for a jobs and learner-profile store.</p><div class="chips"><span class="chip career">Careers</span><span class="chip soon">Coming</span></div></div>
+    <div class="card"><span class="kicker">M6 · Data visualisation</span><h4>Sales Dashboard</h4><p>A star-schema model, relationships, DAX measures and the right visual for each question, in Power BI.</p><div class="chips"><span class="chip shop">E-commerce</span><span class="chip soon">Coming</span></div></div>
+  </div>
+
+  <h3>Minor projects</h3>
+  <div class="grid">
+    <div class="card"><span class="kicker">N1 · Ingestion + processing</span><h4>Daily Sales Pipeline</h4><p>An Azure Data Factory pipeline that lands, cleans and loads ShopNest's daily files on a schedule.</p><div class="chips"><span class="chip shop">E-commerce</span><span class="chip soon">Coming</span></div></div>
+    <div class="card"><span class="kicker">N2 · Large-scale analytics</span><h4>Student Lakehouse</h4><p>A Microsoft Fabric lakehouse with Delta tables, a Spark notebook and a SQL endpoint, and when to choose a warehouse instead.</p><div class="chips"><span class="chip edu">Education</span><span class="chip soon">Coming</span></div></div>
+    <div class="card"><span class="kicker">N3 · Real-time analytics</span><h4>Live Orders Monitor</h4><p>Stream orders through Event Hubs into Fabric Real-Time Intelligence, query them with KQL, and watch a live dashboard.</p><div class="chips"><span class="chip shop">E-commerce</span><span class="chip soon">Coming</span></div></div>
+    <div class="card"><span class="kicker">N4 · Security + governance</span><h4>Careers Data Vault</h4><p>Entra sign-in, roles, dynamic data masking, row-level security and a data catalogue for learners' personal data.</p><div class="chips"><span class="chip career">Careers</span><span class="chip soon">Coming</span></div></div>
+  </div>
+
+  <h3>Major projects</h3>
+  <div class="grid two">
+    <div class="card"><span class="kicker">P1 · End-to-end analytics</span><h4>ShopNest Analytics Platform</h4><p>Bronze, silver and gold layers, a star-schema warehouse, a governed semantic model and Power BI with row-level security, deployed with Git.</p><div class="chips"><span class="chip shop">E-commerce</span><span class="chip soon">Coming</span></div></div>
+    <div class="card"><span class="kicker">P2 · Operational + real-time + reporting</span><h4>BrightPath Student Success Hub</h4><p>The Azure SQL enrolment system mirrored into Fabric, live attendance events, and an at-risk-student report for mentors.</p><div class="chips"><span class="chip edu">Education</span><span class="chip soon">Coming</span></div></div>
+  </div>
+
+  <h2>Which DP-900 skills each project covers</h2>
+  <p>The skill areas below follow the published <a href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-900" target="_blank" rel="noopener">DP-900 study guide</a>. Outlines and weightings change, so check the official “skills measured” list before you book the exam. The <a href="start/dp900-map.html">DP-900 map</a> goes down to every individual skill.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>DP-900 skill area</th><th>Mini</th><th>Minor</th><th>Major</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Core data concepts</strong>: data shapes, file formats, database types, transactional vs analytical workloads, data roles</td><td>M1, M2</td><td>N1</td><td>P1, P2</td></tr>
+        <tr><td><strong>Relational data on Azure</strong>: normalisation, SQL, database objects, the Azure SQL family, open-source databases</td><td>M2, M3</td><td>N4</td><td>P2</td></tr>
+        <tr><td><strong>Non-relational data on Azure</strong>: Blob, Data Lake, Files, Table storage, Cosmos DB and its APIs</td><td>M4, M5</td><td>N1</td><td>P1</td></tr>
+        <tr><td><strong>Analytics workloads on Azure</strong>: ingestion, analytical stores, Fabric and Databricks, batch vs streaming, Power BI</td><td>M6</td><td>N1, N2, N3</td><td>P1, P2</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Your learning companions</h2>
+  <div class="learn-links">
+    <a class="ms" href="https://learn.microsoft.com/en-us/credentials/certifications/azure-data-fundamentals/" target="_blank" rel="noopener"><b>Certification · Microsoft Learn</b>Azure Data Fundamentals (DP-900): exam page, free learning paths and practice assessment.</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-900" target="_blank" rel="noopener"><b>Study guide · Microsoft Learn</b>The official list of skills measured. The DP-900 map in this handbook follows it.</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along · YouTube</b>Engineering Projects with Raushan: watch each project being built.</a>
+    <a class="yt" href="https://www.youtube.com/@rrskillverse" target="_blank" rel="noopener"><b>Concepts · YouTube</b>@rrskillverse: Azure and data concept lessons.</a>
+    <a class="book" href="https://raushan1107.github.io/From-AI-to-Agents-Handbook/" target="_blank" rel="noopener"><b>Next · Handbook</b>From AI to Agents: once your data is in shape, put AI on top of it.</a>
+    <a class="ms" href="https://rrskillverse.in" target="_blank" rel="noopener"><b>Platform · RR Skillverse</b>Free handbooks, labs, blog posts and the Axiom AI tutor.</a>
+  </div>
+
+  <h2>Release plan</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Release</th><th>Contents</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Start here (incl. the DP-900 map), Setup (S0–S5), M1 Data Shapes Explorer, M2 Enrolment Database</td><td>✅ Released</td></tr>
+        <tr><td>2</td><td>M3–M6 mini projects (Azure SQL, Storage, Cosmos DB, Power BI): completes the DP-900 core</td><td>Planned</td></tr>
+        <tr><td>3</td><td>N1–N4 minor projects</td><td>Planned</td></tr>
+        <tr><td>4</td><td>P1–P2 major projects</td><td>Planned</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout">
+    <span class="title">About the author</span>
+    Raushan Ranjan is a Microsoft Certified Trainer and the creator of <a href="https://rrskillverse.in" target="_blank" rel="noopener">RR Skillverse</a>. He has trained thousands of professionals on Azure, data and AI. His rule for every chapter: <em>why before how, always.</em>
+  </div>
+
+</div>
+</main>
+<script src="assets/js/book.js"></script>
+</body>
+</html>

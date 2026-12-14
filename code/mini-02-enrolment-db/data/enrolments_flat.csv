@@ -1,0 +1,41 @@
+enrolment_ref,student_name,student_email,student_city,course_code,course_name,course_fee_inr,course_weeks,batch_code,batch_start,batch_mode,trainer_name,enrolled_on,amount_paid_inr,status
+BP-1001,Aditya Rao,aditya.rao@example.com,Ghaziabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-01,4500,Active
+BP-1002,Reyansh Khanna,reyansh.khanna@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-02,4500,Active
+BP-1003,Riya Kapoor,  Riya.Kapoor@Example.com ,Delhi,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-04,4000,Active
+BP-1004,Yash Patel,yash.patel@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-05,9000,Active
+BP-1005,Ira Saxena,ira.saxena@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-06,4500,Active
+BP-1006,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-07,9000,Active
+BP-1007,Navya Pillai,navya.pillai@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-08,9000,Active
+BP-1008,Arjun Bhatia,arjun.bhatia@example.com,Noida,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-10,4250,Active
+BP-1009,Aditya Rao,aditya.rao@example.com,Ghaziabad,DA-201,Data Analytics with Excel and Power BI,18000,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-10,18000,Active
+BP-1010,Saanvi Reddy,saanvi.reddy@example.com,Faridabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-11,9000,Active
+BP-1011,Meher Kaur,meher.kaur@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-11,9000,Active
+BP-1012,Arjun Bhatia,arjun.bhatia@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-13,9000,Active
+BP-1013,Kiara Das,kiara.das@example.com,Noida,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-14,8500,Active
+BP-1014,Dev Choudhary,dev.choudhary@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-14,4500,Active
+BP-1015,Zara Qureshi,zara.qureshi@example.com,Delhi,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-14,7000,Active
+BP-1016,Aarav Sharma,aarav.sharma@example.com,Noida,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-15,0,Active
+BP-1017,Vivaan Gupta,vivaan.gupta@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-15,9000,Active
+BP-1018,Rohan Mehta,rohan.mehta@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-15,4500,Active
+BP-1019,Riya Kapoor,riya.kapoor@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-16,0,Active
+BP-1020,Diya Menon,diya.menon@example.com,Noida,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-17,8000,Active
+BP-1021,Kabir Singh,kabir.singh@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-18,9000,Active
+BP-1022,Tara Banerjee,tara.banerjee@example.com,Gurugram,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-18,8500,Active
+BP-1023,Arjun Bhatia,arjun.bhatia@example.com,Noida,DA-201,Data Analytics with Excel and Power BI,17500,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-19,18000,Active
+BP-1024,Kiara Das,kiara.das@example.com,Noida,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-19,7000,Active
+BP-1025,Kabir Singh,kabir.singh@example.com,Gurugram,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-20,4500,Active
+BP-1026,Ananya Iyer,ananya.iyer@example.com,Noida,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-20,8500,Active
+BP-1027,Ananya Iyer,ananya.iyer@example.com,Noida,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-20,32000,Active
+BP-1028,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-20,32000,Active
+BP-1029,Ira Saxena,ira.saxena@example.com,Noida,PY-101,Python Foundations,9000,6,PY-101-FEB,2027-02-09,Online,Meera Nair,2026-12-20,0,Active
+BP-1030,Vivaan Gupta,vivaan.gupta@example.com,Delhi,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-22,7000,Active
+BP-1031,Myra Joshi,myra.joshi@example.com,Delhi,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-22,9000,Active
+BP-1032,Saanvi Reddy,saanvi.reddy@example.com,Faridabad,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-23,8000,Active
+BP-1033,Dev Choudhary,dev.choudhary@example.com,Noida,AZ-120,Azure Cloud Fundamentals,8000,4,AZ-120-JAN,2027-01-19,Online,Vikram Rao,2026-12-24,8000,Active
+BP-1034,Aarav Sharma,aarav.sharma@example.com,Greater Noida,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-25,16000,Active
+BP-1035,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,DF-130,Azure Data Fundamentals (DP-900 prep),8500,4,DF-130-FEB,2027-02-06,Online,Farah Siddiqui,2026-12-25,4250,Active
+BP-1036,Meher Kaur,meher.kaur@example.com,Gurugram,DA-201,Data Analytics with Excel and Power BI,18000,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-25,0,Active
+BP-1037,Riya Kapoor,riya.kapoor@example.com,Delhi,GA-301,Generative AI on Azure,32000,10,GA-301-FEB,2027-02-02,Hybrid,Vikram Rao,2026-12-26,32000,Active
+BP-1038,Neel Agarwal,neel.agarwal@example.com,Faridabad,DA-201,Data Analytics with Excel and Power BI,18000,8,DA-201-JAN,2027-01-05,Hybrid,Arjun Malhotra,2026-12-26,0,Active
+BP-1039,Diya Menon,diya.menon@example.com,Noida,SQL-110,SQL for Data Careers,7000,4,SQL-110-JAN,2027-01-09,Online,Farah Siddiqui,2026-12-27,7000,Active
+BP-1040,Ishaan Verma,ishaan.verma@example.com,Ghaziabad,PY-101,Python Foundations,9000,6,PY-101-JAN,2027-01-12,Online,Meera Nair,2026-12-07,9000,Active

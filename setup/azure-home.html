@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Azure data home · Build, Ship, Get Hired · Data</title>
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="azure-home">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Setup · S3</p>
+  <h1>Your Azure data home</h1>
+  <p class="lead">Every Azure project in this handbook puts its resources in one place: a <strong>resource group</strong> in a region near you. This page creates it, signs your laptop in to Azure, and fixes the names you will use from M3 onwards.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>20 min</span></div>
+    <div><b>Cost</b><span>Free (a resource group costs nothing)</span></div>
+    <div><b>Needed from</b><span>M3</span></div>
+  </div>
+
+  <h2>Concepts first</h2>
+  <div class="grid two">
+    <div class="card"><h4>Region</h4><p>A set of Azure datacentres in one geography, such as <em>Central India</em> (Pune) or <em>South India</em> (Chennai). Your data physically lives there. Pick one close to you for speed and, for real clients, for data-residency rules.</p></div>
+    <div class="card"><h4>Resource group</h4><p>A folder for related resources. Every project's database, storage and pipeline goes into the same one, so you can see costs together and delete everything with one click.</p></div>
+    <div class="card"><h4>IaaS, PaaS and SaaS</h4><p><strong>IaaS</strong>: you rent a virtual machine and manage the software on it (SQL Server on an Azure VM). <strong>PaaS</strong>: Azure runs the platform, you bring the data (Azure SQL Database, Cosmos DB). <strong>SaaS</strong>: a finished product you sign in to (Power BI, Microsoft Fabric). DP-900 asks about all three.</p></div>
+    <div class="card"><h4>Tags</h4><p>Name–value labels on resources, such as <code>project = rr-data-handbook</code>. Companies use them to split the bill by team or project. A good habit from day one.</p></div>
+  </div>
+
+  <h2>Step 1 · Choose your region</h2>
+  <p>Use <strong>Central India</strong> if you are in India, or the region nearest to you. Keep the same region for every project: moving data between regions adds delay and can add cost.</p>
+  <div class="callout warn">
+    <span class="title">Student subscriptions limit regions</span>
+    Azure for Students subscriptions only allow resources in some regions, and the list varies. If a later project fails with <em>RequestDisallowedByAzure</em> or a message about a <em>policy</em>, your subscription doesn't allow that region. Create the resource in another nearby region (for example South India, Southeast Asia or East US). Your account is not broken.
+  </div>
+
+  <h2>Step 2 · Create the resource group</h2>
+  <div class="tabs">
+    <div class="tab-bar"><button data-tab="portal">Azure portal</button><button data-tab="cli">Azure CLI</button></div>
+    <div class="tab-panel" data-tab="portal">
+      <ol class="steps">
+        <li><strong>Open</strong> <a href="https://portal.azure.com" target="_blank" rel="noopener">portal.azure.com</a>, search <b>Resource groups</b> at the top, and open it.</li>
+        <li><strong>Select + Create.</strong> Choose your subscription. Name: <code>rg-rrdata-&lt;yourname&gt;</code>, for example <code>rg-rrdata-priya</code>. Region: the one you chose in step 1.</li>
+        <li><strong>Select Next: Tags</strong> and add <code>project</code> = <code>rr-data-handbook</code>.</li>
+        <li><strong>Select Review + create → Create.</strong>
+          <div class="you-should-see"><code>rg-rrdata-&lt;yourname&gt;</code> in the resource-groups list. Open it: it's empty, and it will fill up as you work through the projects.</div></li>
+      </ol>
+    </div>
+    <div class="tab-panel" data-tab="cli">
+      <p>If you installed the Azure CLI in <a href="tools.html">S2</a>, sign in first (step 3 below), then run:</p>
+      <pre data-shell="Terminal (Windows or macOS)"><code class="lang-sh">az group create --name rg-rrdata-&lt;yourname&gt; --location centralindia --tags project=rr-data-handbook</code></pre>
+      <div class="you-should-see">JSON output ending with <code>"provisioningState": "Succeeded"</code>.</div>
+      <p class="muted">Portal and CLI do exactly the same thing. Professionals use the CLI (or templates) so that setup can be repeated and reviewed. You will see both throughout the handbook.</p>
+    </div>
+  </div>
+
+  <h2 id="signin">Step 3 · Sign your laptop in to Azure</h2>
+  <p>From M3 onwards, your Python code connects to Azure services using <strong>your</strong> Microsoft identity, not a password in a file. The Azure CLI holds that sign-in for your code to use.</p>
+  <ol class="steps">
+    <li><strong>Sign in.</strong>
+      <pre data-shell="Terminal (Windows or macOS)"><code class="lang-sh">az login</code></pre>
+      A browser window opens. Sign in with the account you used for Azure. If you have more than one subscription, the CLI asks which to use: pick the one with your credit.</li>
+    <li><strong>Check which subscription is active.</strong>
+      <pre data-shell="Terminal (Windows or macOS)"><code class="lang-sh">az account show --output table</code></pre>
+      <div class="you-should-see">a table with your subscription's name (for example <em>Azure for Students</em>) and <code>IsDefault</code> = <code>True</code>.</div></li>
+    <li><strong>List your resource groups.</strong>
+      <pre data-shell="Terminal (Windows or macOS)"><code class="lang-sh">az group list --output table</code></pre>
+      <div class="you-should-see"><code>rg-rrdata-&lt;yourname&gt;</code> in the list.</div></li>
+  </ol>
+  <div class="callout concept">
+    <span class="title">Concept · keyless sign-in</span>
+    A password or account key in a <code>.env</code> file can leak. With <strong>Microsoft Entra ID</strong> sign-in, your code asks the Azure CLI (on your laptop) or a <em>managed identity</em> (in the cloud) for a short-lived token instead, and access is controlled with roles in the portal. M3 starts with the simple username-and-password route so you see both, then switches to Entra ID. <a href="https://learn.microsoft.com/en-us/azure/developer/python/sdk/authentication/overview" target="_blank" rel="noopener">How Python apps authenticate to Azure</a>
+  </div>
+
+  <h2 id="names">The naming plan</h2>
+  <p>Use these names (with your own name or initials) and every screenshot and command in the handbook will match yours. Some names must be unique across all of Azure, which is why your name is in them.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Resource</th><th>Name</th><th>Project</th><th>Rules</th></tr></thead>
+      <tbody>
+        <tr><td>Resource group</td><td><code>rg-rrdata-&lt;yourname&gt;</code></td><td>All</td><td>Unique in your subscription</td></tr>
+        <tr><td>Azure SQL logical server</td><td><code>sql-rrdata-&lt;yourname&gt;</code></td><td>M3, N1, N4, P2</td><td>Globally unique; lowercase, digits and hyphens</td></tr>
+        <tr><td>Azure SQL database</td><td><code>brightpath</code></td><td>M3</td><td>Unique on its server</td></tr>
+        <tr><td>Storage account</td><td><code>strrdata&lt;yourname&gt;</code></td><td>M4, N1</td><td>Globally unique; 3–24 lowercase letters and digits only, <strong>no hyphens</strong></td></tr>
+        <tr><td>Cosmos DB account</td><td><code>cosmos-rrdata-&lt;yourname&gt;</code></td><td>M5</td><td>Globally unique; lowercase, digits and hyphens</td></tr>
+        <tr><td>Data Factory</td><td><code>adf-rrdata-&lt;yourname&gt;</code></td><td>N1</td><td>Globally unique</td></tr>
+        <tr><td>Event Hubs namespace</td><td><code>evh-rrdata-&lt;yourname&gt;</code></td><td>N3</td><td>Globally unique</td></tr>
+        <tr><td>Fabric workspace</td><td><code>rrdata-&lt;yourname&gt;</code></td><td>N2, N3, P1, P2</td><td>Unique in your Fabric tenant</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">The prefixes (<code>rg-</code>, <code>sql-</code>, <code>st</code>, <code>adf-</code>…) follow Microsoft's <a href="https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations" target="_blank" rel="noopener">recommended abbreviations</a>, so your projects look the way real company subscriptions do.</p>
+
+  <h2>Checklist</h2>
+  <ul class="checklist" id="home-check">
+    <li>I chose a region and noted it.</li>
+    <li><code>rg-rrdata-&lt;yourname&gt;</code> exists, with the <code>project</code> tag.</li>
+    <li><code>az account show</code> shows the right subscription.</li>
+    <li>I know where the naming plan is when a project asks for a name.</li>
+  </ul>
+
+  <details class="fix"><summary>“The subscription is not registered to use namespace Microsoft.Sql” (or .Storage, .DocumentDB…)</summary>
+    <p>New subscriptions register each Azure service the first time you use it, which usually happens automatically. If you see this error, register it once: portal → <b>Subscriptions</b> → your subscription → <b>Resource providers</b> → search for the namespace in the message → <b>Register</b>. Or run <code>az provider register --namespace Microsoft.Sql</code>. Wait a minute, then try again.</p>
+  </details>
+  <details class="fix"><summary><code>az</code> is not recognised</summary>
+    <p>Close and reopen your terminal (and VS Code) after installing the Azure CLI, so it picks up the new PATH. If it still fails, reinstall from <a href="tools.html">S2</a>.</p>
+  </details>
+
+  <div class="learn-links">
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/manage-resource-groups-portal" target="_blank" rel="noopener"><b>Microsoft Learn</b>Manage resource groups in the Azure portal</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources" target="_blank" rel="noopener"><b>Microsoft Learn</b>Use tags to organise your Azure resources</a>
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>
