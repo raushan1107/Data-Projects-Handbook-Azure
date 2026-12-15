@@ -47,7 +47,7 @@
   ];
 
   const LINKS = {
-    aiBook: "https://raushan1107.github.io/From-AI-to-Agents-Handbook/",
+    dataBook: "https://raushan1107.github.io/DP-handbook-by-raushanranjan/",
     skillverse: "https://rrskillverse.in",
     ytProjects: "https://www.youtube.com/@engineeringprojectswithraushan",
     ytSkillverse: "https://www.youtube.com/@rrskillverse",
@@ -82,7 +82,7 @@
       <a class="brand" href="${root}index.html">Build, Ship, <span>Get Hired</span> · Data</a>
       <div class="spacer"></div>
       <nav class="top-links" aria-label="External links">
-        <a href="${LINKS.dp900}" target="_blank" rel="noopener">DP-900 on Microsoft Learn ↗</a>
+        <a href="${LINKS.dataBook}" target="_blank" rel="noopener">Data, Decoded ↗</a>
         <a href="${LINKS.ytProjects}" target="_blank" rel="noopener">Build-along videos ↗</a>
         <a href="${LINKS.skillverse}" target="_blank" rel="noopener">RR Skillverse ↗</a>
       </nav>

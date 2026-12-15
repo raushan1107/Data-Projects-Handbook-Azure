@@ -4,7 +4,7 @@
 
 **Written by Raushan Ranjan (MCT)** · [LinkedIn](https://www.linkedin.com/in/raushanranjan) · [GitHub](https://github.com/raushan1107) · [RR Skillverse](https://rrskillverse.in) · Build-along videos: [Engineering Projects with Raushan](https://www.youtube.com/@engineeringprojectswithraushan) · Concept lessons: [@rrskillverse](https://www.youtube.com/@rrskillverse)
 
-This handbook is the data companion to the AI Projects Handbook and [From AI to Agents](https://raushan1107.github.io/From-AI-to-Agents-Handbook/). It follows the skills measured in **DP-900: Azure Data Fundamentals**, and its later projects bridge to DP-300, DP-420, DP-600, DP-700 and PL-300. It is an independent learning resource and is not affiliated with or endorsed by Microsoft.
+This handbook is the hands-on companion to [Data, Decoded: The Practical Data Fundamentals Handbook](https://raushan1107.github.io/DP-handbook-by-raushanranjan/). Read a chapter there, then build the matching project here. It follows the skills measured in **DP-900: Azure Data Fundamentals**, and its later projects bridge to DP-300, DP-420, DP-600, DP-700 and PL-300. It is an independent learning resource and is not affiliated with or endorsed by Microsoft.
 
 ## Who it's for
 College students, career switchers and DP-900 learners who want to understand data concepts by doing them, and finish with projects they can show on GitHub and a resume. No professional experience is assumed.
