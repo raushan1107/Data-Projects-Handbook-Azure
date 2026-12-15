@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M5 · Job Board on Cosmos DB · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Store jobs and candidate profiles as JSON documents in Azure Cosmos DB for NoSQL (free tier): partition keys, request units, point reads vs queries, ETags, consistency levels and the Cosmos DB APIs. DP-900 non-relational data on Azure.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="mini-05">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Mini project · M5</p>
+  <h1>Job Board on Cosmos DB</h1>
+  <p class="lead">RR Skillverse Careers wants a job board where every employer can describe a job their own way. In this project you store jobs and candidate profiles as <strong>JSON documents</strong> in <strong>Azure Cosmos DB for NoSQL</strong>, choose a partition key, and measure what every read costs in <strong>request units</strong>, so you can see why that choice matters.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>2 hours</span></div>
+    <div><b>Level</b><span>Beginner</span></div>
+    <div><b>Azure cost</b><span>₹0 (free tier)</span></div>
+    <div><b>Industry</b><span>Careers / EdTech</span></div>
+    <div><b>Role</b><span>Data engineer / developer</span></div>
+    <div><b>DP-900</b><span>Non-relational data on Azure</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Ananya, Placements Lead, RR Skillverse Careers</span>
+    "Our partner companies post jobs in every shape imaginable. Internships have a stipend and a duration, contracts have a day rate, full-time roles have a salary band, some list office days, some list perks. Our spreadsheet has 40 columns and most cells are empty. Students want to see jobs in their city that match their skills, instantly, and we need to know who applied for what. And it has to stay free while we're small."
+  </div>
+  <p><strong>Raushan's note:</strong> "When every record has different fields, a fixed table schema fights you. A document database stores each job as it is. The catch: Cosmos DB charges for every read in request units, and the partition key decides which reads are cheap. Today you pick one, measure it, and learn to defend the choice in an interview."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>A <strong>Cosmos DB for NoSQL</strong> account on the <strong>free tier</strong>, with database <code>careers</code></li>
+        <li>Containers <code>jobs</code> (partition key <code>/city</code>) and <code>profiles</code> (<code>/id</code>)</li>
+        <li>30 jobs and 5 profiles as JSON documents whose <strong>fields differ</strong>, and a report of which fields appear where</li>
+        <li>The three ways to read, side by side, with their <strong>RU cost</strong>: point read, single-partition query, cross-partition query</li>
+        <li><strong>Candidate matching</strong> with <code>ARRAY_CONTAINS</code> and an <code>EXISTS</code> sub-query over arrays</li>
+        <li><strong>Applications</strong> saved with <strong>ETags</strong>, so two people saving at once never overwrite each other</li>
+        <li>An <strong>RU meter</strong> for everything you did in the session</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I built a job board on Azure Cosmos DB for NoSQL. Jobs vary a lot, so I stored them as JSON documents instead of a wide table. I partitioned jobs by city, because the most common query is jobs in my city, and measured the cost: a point read is about one request unit, a query inside one city costs a few, and a query across every city costs several times more. Applications use optimistic concurrency with ETags. The account runs on the free tier with Entra ID data-plane roles, so there are no keys in the app."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/05-non-relational-azure.html#models" target="_blank" rel="noopener"><b>Data, Decoded · Ch 05</b>Four NoSQL data models: key-value, document, column-family, graph</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/05-non-relational-azure.html#cosmos" target="_blank" rel="noopener"><b>Data, Decoded · Ch 05</b>Azure Cosmos DB: APIs, request units, partition keys, consistency</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/05-non-relational-azure.html#choose" target="_blank" rel="noopener"><b>Data, Decoded · Ch 05</b>Choosing the right non-relational store</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-non-relational-data-stores-azure/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore fundamentals of Azure Cosmos DB</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/cosmos-db/free-tier" target="_blank" rel="noopener"><b>Microsoft Learn</b>Azure Cosmos DB free tier</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/cosmos-db/partitioning-overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>Partitioning and horizontal scaling</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: M5 build-along</a>
+  </div>
+
+  <h3>The ideas this project is built on</h3>
+  <div class="grid">
+    <div class="card"><h4>1 · Documents</h4><p>A <strong>document</strong> is one JSON object: a job with whatever fields it needs, including arrays (<code>skills</code>) and nested objects (<code>salary_lpa</code>). Documents in the same container don't have to share a schema.</p></div>
+    <div class="card"><h4>2 · Containers and items</h4><p>An <strong>account</strong> holds <strong>databases</strong>; a database holds <strong>containers</strong>; a container holds <strong>items</strong> (documents). Every item has an <code>id</code>.</p></div>
+    <div class="card"><h4>3 · Partition keys</h4><p>A container is split into <strong>logical partitions</strong> by the value of one property, here <code>/city</code>. All jobs in Pune live together. Reads that name the partition go to one place; reads that don't must ask every partition.</p></div>
+    <div class="card"><h4>4 · Request units</h4><p>Cosmos DB prices every operation in <strong>request units (RU)</strong>, a blend of CPU, memory and I/O. Reading a 1 KB item by id and partition key costs about 1 RU. You buy RU per second (throughput); the free tier gives you 1000 RU/s.</p></div>
+    <div class="card"><h4>5 · Consistency levels</h4><p>With copies in many regions, how fresh must a read be? Five levels from strictest to loosest: <strong>Strong</strong>, <strong>Bounded staleness</strong>, <strong>Session</strong> (the default: you always see your own writes), <strong>Consistent prefix</strong>, <strong>Eventual</strong>.</p></div>
+    <div class="card"><h4>6 · Optimistic concurrency</h4><p>Every item has an <strong>ETag</strong> that changes on each write. Saving “only if the ETag is still X” means if someone else saved first, you get HTTP 412 and try again with their version, instead of silently overwriting it.</p></div>
+  </div>
+
+  <h3>Four NoSQL models, and the Cosmos DB API for each</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Model</th><th>Stores</th><th>Cosmos DB API</th><th>A team picks it when…</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Document</strong></td><td>JSON documents</td><td><strong>NoSQL</strong> (this project) · <strong>MongoDB</strong></td><td>NoSQL for new apps with SQL-like queries; MongoDB when the app or team already uses MongoDB drivers and tools</td></tr>
+        <tr><td><strong>Key-value</strong></td><td>Values looked up by key</td><td><strong>Table</strong></td><td>An app built on Azure Table storage (M4) needs global distribution and guaranteed latency, with no code change</td></tr>
+        <tr><td><strong>Column-family</strong></td><td>Rows with many, varying columns grouped in families</td><td><strong>Apache Cassandra</strong></td><td>A Cassandra workload, such as huge write-heavy time series, moves to Azure without running clusters</td></tr>
+        <tr><td><strong>Graph</strong></td><td>Vertices and edges</td><td><strong>Apache Gremlin</strong></td><td>The questions are about relationships: who knows whom, which skills lead to which jobs</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Cosmos DB also has an offer for <strong>PostgreSQL</strong> (distributed relational). Check its current status on Microsoft Learn before choosing it. <em>Data, Decoded</em> Chapter 05 has the caveat.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure Cosmos DB for NoSQL</strong> (free tier)</td><td>The document database</td><td>The free tier covers the first 1000 RU/s and 25 GB of one account per subscription, for as long as the account exists.</td></tr>
+        <tr><td><strong>azure-cosmos</strong></td><td>Python SDK</td><td>Microsoft's SDK: items, queries, response headers with the RU charge</td></tr>
+        <tr><td><strong>azure-identity</strong></td><td>Keyless sign-in</td><td>Same as M3 and M4</td></tr>
+        <tr><td><strong>Data Explorer</strong> (in the portal)</td><td>Create containers, look at items, run queries</td><td>Nothing to install</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>You have a resource group and the Azure CLI (<a href="../setup/azure-home.html">S3</a>), and you've read <a href="../setup/costs.html">S4</a>.</li>
+    <li>Nobody else has used the Cosmos DB free tier in your subscription. Only one account per subscription can have it.</li>
+    <li>M4 is helpful (Table storage's partition key and row key) but not required.</li>
+  </ul>
+
+  <div class="callout warn">
+    <span class="title">How this release was tested</span>
+    The code and the app were tested against a <strong>simulated</strong> Cosmos DB container: loading, the three kinds of read, matching, applications with ETag conflicts and retries, the RU meter and every error message. The SDK calls were checked against the installed <code>azure-cosmos</code> library. It was <strong>not</strong> run against a live Cosmos DB account for this release, so the RU numbers you see will differ from any number on this page. The <em>pattern</em> is what matters: point read &lt; one partition &lt; every partition.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to see where each job lives and what each read costs.">
+    <svg viewBox="0 0 920 400" role="img" aria-label="Architecture: seed.py and app.py use cosmos_store.py to read and write the jobs and profiles containers in a Cosmos DB account, partitioned by city and id">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="300" height="365" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="340" y="20" width="570" height="365" rx="14"/><text class="zone-label" x="356" y="42">Cosmos DB account cosmos-rrdata-&lt;yourname&gt; · free tier</text>
+
+      <g class="node" id="e-data"><rect x="30" y="65" width="120" height="70" rx="12"/><text x="90" y="93" text-anchor="middle">📄 data/*.json</text><text class="sub" x="90" y="112" text-anchor="middle">30 jobs · 5 profiles</text></g>
+      <g class="node local" id="e-seed"><rect x="170" y="65" width="120" height="70" rx="12"/><text x="230" y="95" text-anchor="middle">🌱 seed.py</text><text class="sub" x="230" y="114" text-anchor="middle">upsert</text></g>
+      <g class="node local" id="e-app"><rect x="100" y="185" width="190" height="80" rx="12"/><text x="195" y="215" text-anchor="middle">🖥️ app.py</text><text class="sub" x="195" y="236" text-anchor="middle">cosmos_store.py · RU meter</text></g>
+      <g class="node secret" id="e-tok"><rect x="30" y="305" width="260" height="55" rx="12"/><text x="160" y="330" text-anchor="middle">🎫 Entra token</text><text class="sub" x="160" y="348" text-anchor="middle">Built-in Data Contributor role</text></g>
+
+      <g class="node azure" id="e-jobs"><rect x="360" y="65" width="530" height="190" rx="12"/><text x="625" y="90" text-anchor="middle">💼 container jobs · partition key /city</text></g>
+      <g class="node azure" id="e-p1"><rect x="375" y="105" width="155" height="60" rx="10"/><text x="452" y="130" text-anchor="middle">Noida</text><text class="sub" x="452" y="150" text-anchor="middle">J006 · J012 · …</text></g>
+      <g class="node azure" id="e-p2"><rect x="545" y="105" width="155" height="60" rx="10"/><text x="622" y="130" text-anchor="middle">Pune</text><text class="sub" x="622" y="150" text-anchor="middle">J003 · J009 · …</text></g>
+      <g class="node azure" id="e-p3"><rect x="715" y="105" width="160" height="60" rx="10"/><text x="795" y="130" text-anchor="middle">Remote</text><text class="sub" x="795" y="150" text-anchor="middle">J001 · J007 · …</text></g>
+      <g class="node azure" id="e-p4"><rect x="375" y="180" width="500" height="60" rx="10"/><text x="625" y="205" text-anchor="middle">Bengaluru · Gurugram · Hyderabad</text><text class="sub" x="625" y="225" text-anchor="middle">one logical partition per city</text></g>
+      <g class="node azure" id="e-prof"><rect x="360" y="285" width="530" height="75" rx="12"/><text x="625" y="315" text-anchor="middle">🧑‍🎓 container profiles · partition key /id</text><text class="sub" x="625" y="338" text-anchor="middle">neha.sharma · arjun.mehta · fatima.khan · …</text></g>
+
+      <path class="link" id="el-ds" d="M150,100 L170,100"/>
+      <path class="link" id="el-sj" d="M290,100 L360,110"/>
+      <path class="link" id="el-a3" d="M290,215 C500,215 700,200 795,165"/>
+      <path class="link" id="el-a1" d="M290,230 C330,230 360,180 452,165"/>
+      <path class="link" id="el-ap" d="M290,250 C330,260 340,310 360,318"/>
+      <path class="link" id="el-ta" d="M160,305 L180,265"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["e-tok","el-ta","e-app"],"text":"You sign in with <b>az login</b>. A Cosmos DB <b>data-plane role</b>, Built-in Data Contributor, lets your identity read and write items. No account keys."},
+        {"on":["e-data","el-ds","e-seed","el-sj","e-jobs"],"text":"<b>seed.py</b> upserts 30 jobs and 5 profiles. Each job lands in the <b>logical partition</b> for its city. It prints what the writes cost in RU."},
+        {"on":["e-app","el-a3","e-p3"],"text":"<b>Point read</b>: id J001 + city Remote. Cosmos DB goes straight to one item. About <b>1 RU</b>: the cheapest read there is."},
+        {"on":["e-app","el-a1","e-p1"],"text":"<b>Single-partition query</b>: SQL jobs in Noida. Only the Noida partition is searched."},
+        {"on":["e-app","e-p1","e-p2","e-p3","e-p4","el-a1","el-a3"],"text":"<b>Cross-partition query</b>: SQL jobs anywhere. Every partition is asked, and the RU cost grows with the number of partitions."},
+        {"on":["e-app","el-ap","e-prof","e-jobs"],"text":"<b>Apply</b>: read the job and the profile, append, and save each one only if its <b>ETag</b> hasn't changed. Two items in two containers, so two writes, not one transaction."}
+      ]
+    </script>
+    <figcaption>M5 architecture. Green: your code. Blue: Azure. Amber: identity.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Partition key for jobs</td><td><strong><code>/city</code></strong></td><td><code>/type</code>, <code>/company</code>, <code>/id</code></td><td>The top query is “jobs in my city”, which becomes single-partition. <code>/type</code> has only four values (hot partitions); <code>/id</code> spreads perfectly but makes every city query cross-partition.</td></tr>
+        <tr><td>Partition key for profiles</td><td><strong><code>/id</code></strong></td><td><code>/city</code></td><td>Profiles are almost always read one at a time by their id, which is a point read with <code>/id</code>.</td></tr>
+        <tr><td>Applications</td><td><strong>An array on both the job and the profile</strong></td><td>A separate <code>applications</code> container</td><td>Simple for 30 jobs. At scale, unbounded arrays grow documents and RU costs, so a separate container would be the next step (see Take it further).</td></tr>
+        <tr><td>Throughput</td><td><strong>Shared at the database</strong> (400 RU/s)</td><td>Per container; serverless</td><td>Both containers share 400 RU/s, inside the free 1000. Serverless accounts can't use the free tier.</td></tr>
+        <tr><td>Sign-in</td><td><strong>Entra ID + data-plane role</strong></td><td>The primary key</td><td>A key gives full control of every database in the account and doesn't expire. A role can be scoped and removed.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>skillverse-cosmos-jobs/
+├── .env.example        ← copy to .env: account URI and database name; no key
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── data/
+│   ├── jobs.json       ← 30 jobs, all slightly different
+│   └── profiles.json   ← 5 candidate profiles
+├── cosmos_store.py     ← everything that talks to Cosmos DB
+├── seed.py             ← load the data, print the RU cost
+└── app.py              ← the Streamlit app</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the Cosmos DB account.</strong> In the portal, search for <b>Azure Cosmos DB</b> → <b>Create</b> → <b>Azure Cosmos DB for NoSQL</b>. Then:
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tab</th><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Basics</td><td>Workload type</td><td><b>Learning</b> (if asked)</td></tr>
+            <tr><td>Basics</td><td>Resource group · Account name</td><td><code>rg-rrdata-&lt;yourname&gt;</code> · <code>cosmos-rrdata-&lt;yourname&gt;</code></td></tr>
+            <tr><td>Basics</td><td>Capacity mode</td><td><b>Provisioned throughput</b></td></tr>
+            <tr><td>Basics</td><td>Apply Free Tier Discount</td><td><b>Apply</b>. If it's greyed out, another account in the subscription has it: stop and read <a href="../setup/costs.html">S4</a>.</td></tr>
+            <tr><td>Basics</td><td>Limit total account throughput</td><td><b>On</b>. This caps the account at the free amount.</td></tr>
+            <tr><td>Global distribution</td><td>Geo-redundancy · Multi-region writes</td><td><b>Disable</b> · <b>Disable</b></td></tr>
+            <tr><td>Networking</td><td>Connectivity method</td><td><b>Public endpoint (selected networks)</b>, then <b>Add my current IP</b>. Also allow access from the Azure portal, so Data Explorer works.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <b>Review + create</b> → <b>Create</b>. It takes several minutes.
+      <div class="you-should-see">on the account's Overview: <em>Free Tier Discount: Opted In</em>, and a <b>URI</b> like <code>https://cosmos-rrdata-&lt;yourname&gt;.documents.azure.com:443/</code>.</div>
+    </li>
+
+    <li><strong>Create the database and containers in Data Explorer.</strong> Open <b>Data Explorer</b> → <b>New Container</b>:
+      <ul>
+        <li>Database id: <b>Create new</b>, <code>careers</code>, tick <b>Share throughput across containers</b>, throughput <b>Manual</b>, <b>400</b> RU/s.</li>
+        <li>Container id <code>jobs</code>, partition key <code>/city</code>. <b>OK</b>.</li>
+        <li>Again <b>New Container</b>: <b>Use existing</b> <code>careers</code>, container id <code>profiles</code>, partition key <code>/id</code>.</li>
+      </ul>
+      <p>A partition key can't be changed after the container is created. Check the spelling, including the slash.</p>
+    </li>
+
+    <li><strong>Give yourself the data-plane role.</strong> Cosmos DB has its own data roles, assigned with the CLI. <code>…0002</code> is the built-in <em>Data Contributor</em> (read and write items).
+      <pre data-shell="Terminal (macOS / Git Bash)"><code class="lang-sh">az login
+ME=$(az ad signed-in-user show --query id -o tsv)
+az cosmosdb sql role assignment create --account-name cosmos-rrdata-&lt;yourname&gt; --resource-group rg-rrdata-&lt;yourname&gt; --role-definition-id 00000000-0000-0000-0000-000000000002 --principal-id $ME --scope "/"</code></pre>
+      <p>In PowerShell, write <code>$ME = az ad signed-in-user show --query id -o tsv</code> first. This role is separate from Azure roles like Owner: being Owner lets you manage the account, not read its items with your identity.</p>
+      <div class="you-should-see">a JSON block with <code>"roleDefinitionId"</code> ending in <code>…0002</code>. Allow a few minutes before it works.</div>
+    </li>
+
+    <li><strong>Create the project, the virtual environment and the files.</strong> Folder name <code>skillverse-cosmos-jobs</code>.
+      <pre data-file="requirements.txt"><code><!--code:mini-05-cosmos-jobs/requirements.txt-->azure-cosmos&gt;=4.7,&lt;5
+azure-identity&gt;=1.19,&lt;2
+python-dotenv&gt;=1.0,&lt;2
+streamlit&gt;=1.50,&lt;2<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:mini-05-cosmos-jobs/.gitignore--># Secrets and settings - never commit
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:mini-05-cosmos-jobs/.env.example--># Copy this file to .env and replace the placeholder values.
+# .env is listed in .gitignore - it never goes to GitHub.
+# There is NO key here: you sign in with Microsoft Entra ID (run `az login` first).
+
+# Portal -&gt; your Cosmos DB account -&gt; Overview -&gt; URI
+COSMOS_ENDPOINT=https://cosmos-rrdata-&lt;yourname&gt;.documents.azure.com:443/
+COSMOS_DATABASE=careers
+
+# Leave EMPTY for Azure. Only for the local Cosmos DB emulator, which publishes a
+# well-known key in its documentation. Never put a real account key here.
+COSMOS_KEY=<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">pip install -r requirements.txt</code></pre>
+      Copy <code>.env.example</code> to <code>.env</code> and paste your URI.
+    </li>
+
+    <li><strong>Add the data.</strong> Open the files and compare a few jobs: <code>J001</code> (a contract), an internship, a full-time job with an <code>office</code> object.
+      <details><summary>Show <code>data/jobs.json</code> (copy it)</summary>
+        <pre data-file="data/jobs.json"><code><!--code:mini-05-cosmos-jobs/data/jobs.json-->[
+  {
+    "id": "J001",
+    "city": "Remote",
+    "title": "Cosmos DB Developer",
+    "company": "Learnly EdTech",
+    "type": "contract",
+    "skills": [
+      "Cosmos DB",
+      "Python",
+      "NoSQL data modelling"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-06",
+    "day_rate_inr": 10000,
+    "contract_months": 6,
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J002",
+    "city": "Hyderabad",
+    "title": "Analytics Engineer",
+    "company": "Kirana Cloud",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "dbt"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-11-05",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "applicants": []
+  },
+  {
+    "id": "J003",
+    "city": "Pune",
+    "title": "Junior Data Engineer",
+    "company": "Learnly EdTech",
+    "type": "full-time",
+    "skills": [
+      "Python",
+      "SQL",
+      "Azure Data Factory",
+      "Spark"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-10-20",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "office": {
+      "area": "Cyber City",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J004",
+    "city": "Hyderabad",
+    "title": "Fabric Data Engineer",
+    "company": "Learnly EdTech",
+    "type": "full-time",
+    "skills": [
+      "Fabric",
+      "Spark",
+      "Python"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-17",
+    "salary_lpa": {
+      "min": 5,
+      "max": 9
+    },
+    "applicants": []
+  },
+  {
+    "id": "J005",
+    "city": "Gurugram",
+    "title": "Data Analyst Intern",
+    "company": "Learnly EdTech",
+    "type": "internship",
+    "skills": [
+      "Excel",
+      "SQL",
+      "Power BI"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-12-18",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 6,
+    "office": {
+      "area": "Cyber City",
+      "days_in_office": 5
+    },
+    "perks": [
+      "Health insurance",
+      "Flexible hours"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J006",
+    "city": "Noida",
+    "title": "Database Administrator",
+    "company": "AgriSense Labs",
+    "type": "full-time",
+    "skills": [
+      "T-SQL",
+      "Azure SQL"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-12-03",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 3
+    },
+    "applicants": []
+  },
+  {
+    "id": "J007",
+    "city": "Remote",
+    "title": "Reporting Analyst",
+    "company": "AgriSense Labs",
+    "type": "part-time",
+    "skills": [
+      "Excel",
+      "Power BI",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-10-25",
+    "salary_lpa": {
+      "min": 12,
+      "max": 16
+    },
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J008",
+    "city": "Bengaluru",
+    "title": "Data Engineering Intern",
+    "company": "UrbanRide Mobility",
+    "type": "internship",
+    "skills": [
+      "Python",
+      "SQL",
+      "Azure Storage"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-09-14",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 3,
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 2
+    },
+    "perks": [
+      "Certification vouchers",
+      "Learning budget"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J009",
+    "city": "Pune",
+    "title": "BI Developer",
+    "company": "Cartwise Logistics",
+    "type": "full-time",
+    "skills": [
+      "Power BI",
+      "DAX"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-24",
+    "salary_lpa": {
+      "min": 5,
+      "max": 11
+    },
+    "perks": [
+      "Certification vouchers",
+      "Learning budget"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J010",
+    "city": "Bengaluru",
+    "title": "Data Analyst",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-11-01",
+    "salary_lpa": {
+      "min": 5,
+      "max": 8
+    },
+    "office": {
+      "area": "HITEC City",
+      "days_in_office": 5
+    },
+    "applicants": []
+  },
+  {
+    "id": "J011",
+    "city": "Gurugram",
+    "title": "Cosmos DB Developer",
+    "company": "ShopNest",
+    "type": "contract",
+    "skills": [
+      "Cosmos DB",
+      "Python"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-12-09",
+    "day_rate_inr": 6000,
+    "contract_months": 9,
+    "office": {
+      "area": "Whitefield",
+      "days_in_office": 3
+    },
+    "perks": [
+      "Health insurance",
+      "Learning budget"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J012",
+    "city": "Noida",
+    "title": "Analytics Engineer",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "dbt",
+      "Python",
+      "Fabric"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-09-20",
+    "salary_lpa": {
+      "min": 6,
+      "max": 10
+    },
+    "perks": [
+      "Flexible hours",
+      "Certification vouchers"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J013",
+    "city": "Remote",
+    "title": "Junior Data Engineer",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "Python",
+      "SQL"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-21",
+    "salary_lpa": {
+      "min": 5,
+      "max": 9
+    },
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J014",
+    "city": "Hyderabad",
+    "title": "Fabric Data Engineer",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "Fabric",
+      "Spark"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-10-24",
+    "salary_lpa": {
+      "min": 12,
+      "max": 15
+    },
+    "applicants": []
+  },
+  {
+    "id": "J015",
+    "city": "Pune",
+    "title": "Data Analyst Intern",
+    "company": "Learnly EdTech",
+    "type": "internship",
+    "skills": [
+      "Excel",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-12-02",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 3,
+    "office": {
+      "area": "Whitefield",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J016",
+    "city": "Hyderabad",
+    "title": "Database Administrator",
+    "company": "AgriSense Labs",
+    "type": "full-time",
+    "skills": [
+      "T-SQL",
+      "Azure SQL",
+      "Backup and restore"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-12-10",
+    "salary_lpa": {
+      "min": 10,
+      "max": 13
+    },
+    "applicants": []
+  },
+  {
+    "id": "J017",
+    "city": "Gurugram",
+    "title": "Reporting Analyst",
+    "company": "Kirana Cloud",
+    "type": "part-time",
+    "skills": [
+      "Excel",
+      "Power BI"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-09-09",
+    "salary_lpa": {
+      "min": 5,
+      "max": 8
+    },
+    "perks": [
+      "Certification vouchers",
+      "Flexible hours"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J018",
+    "city": "Noida",
+    "title": "Data Engineering Intern",
+    "company": "MediTrack Health",
+    "type": "internship",
+    "skills": [
+      "Python",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-09-06",
+    "stipend_per_month_inr": 20000,
+    "duration_months": 6,
+    "applicants": []
+  },
+  {
+    "id": "J019",
+    "city": "Remote",
+    "title": "BI Developer",
+    "company": "BrightPath Institute",
+    "type": "full-time",
+    "skills": [
+      "Power BI",
+      "DAX",
+      "Data modelling"
+    ],
+    "experience_years": 1,
+    "posted_on": "2026-12-11",
+    "salary_lpa": {
+      "min": 12,
+      "max": 15
+    },
+    "time_zone": "IST",
+    "applicants": []
+  },
+  {
+    "id": "J020",
+    "city": "Bengaluru",
+    "title": "Data Analyst",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-11-02",
+    "salary_lpa": {
+      "min": 4,
+      "max": 6
+    },
+    "applicants": []
+  },
+  {
+    "id": "J021",
+    "city": "Pune",
+    "title": "Cosmos DB Developer",
+    "company": "PaySetu Fintech",
+    "type": "contract",
+    "skills": [
+      "Cosmos DB",
+      "Python"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-09-15",
+    "day_rate_inr": 10000,
+    "contract_months": 6,
+    "applicants": []
+  },
+  {
+    "id": "J022",
+    "city": "Bengaluru",
+    "title": "Analytics Engineer",
+    "company": "Kirana Cloud",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "dbt",
+      "Python"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-09-22",
+    "salary_lpa": {
+      "min": 8,
+      "max": 10
+    },
+    "applicants": []
+  },
+  {
+    "id": "J023",
+    "city": "Gurugram",
+    "title": "Junior Data Engineer",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "Python",
+      "SQL",
+      "Azure Data Factory"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-09-20",
+    "salary_lpa": {
+      "min": 12,
+      "max": 18
+    },
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 5
+    },
+    "perks": [
+      "Health insurance",
+      "Flexible hours"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J024",
+    "city": "Noida",
+    "title": "Fabric Data Engineer",
+    "company": "UrbanRide Mobility",
+    "type": "full-time",
+    "skills": [
+      "Fabric",
+      "Spark",
+      "Python"
+    ],
+    "experience_years": 2,
+    "posted_on": "2026-12-24",
+    "salary_lpa": {
+      "min": 12,
+      "max": 18
+    },
+    "applicants": []
+  },
+  {
+    "id": "J025",
+    "city": "Remote",
+    "title": "Data Analyst Intern",
+    "company": "BrightPath Institute",
+    "type": "internship",
+    "skills": [
+      "Excel",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-11-20",
+    "stipend_per_month_inr": 12000,
+    "duration_months": 6,
+    "time_zone": "IST",
+    "perks": [
+      "Health insurance",
+      "Certification vouchers"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J026",
+    "city": "Hyderabad",
+    "title": "Database Administrator",
+    "company": "Nimbus Analytics",
+    "type": "full-time",
+    "skills": [
+      "T-SQL",
+      "Azure SQL",
+      "Backup and restore",
+      "Performance tuning"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-11-01",
+    "salary_lpa": {
+      "min": 6,
+      "max": 10
+    },
+    "office": {
+      "area": "HITEC City",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J027",
+    "city": "Pune",
+    "title": "Reporting Analyst",
+    "company": "PaySetu Fintech",
+    "type": "part-time",
+    "skills": [
+      "Excel",
+      "Power BI",
+      "SQL"
+    ],
+    "experience_years": 3,
+    "posted_on": "2026-10-11",
+    "salary_lpa": {
+      "min": 8,
+      "max": 12
+    },
+    "office": {
+      "area": "Hinjewadi",
+      "days_in_office": 2
+    },
+    "applicants": []
+  },
+  {
+    "id": "J028",
+    "city": "Hyderabad",
+    "title": "Data Engineering Intern",
+    "company": "AgriSense Labs",
+    "type": "internship",
+    "skills": [
+      "Python",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-11-07",
+    "stipend_per_month_inr": 15000,
+    "duration_months": 3,
+    "applicants": []
+  },
+  {
+    "id": "J029",
+    "city": "Gurugram",
+    "title": "BI Developer",
+    "company": "ShopNest",
+    "type": "full-time",
+    "skills": [
+      "Power BI",
+      "DAX",
+      "Data modelling",
+      "SQL"
+    ],
+    "experience_years": 0,
+    "posted_on": "2026-11-27",
+    "salary_lpa": {
+      "min": 5,
+      "max": 7
+    },
+    "perks": [
+      "Learning budget",
+      "Certification vouchers"
+    ],
+    "applicants": []
+  },
+  {
+    "id": "J030",
+    "city": "Noida",
+    "title": "Data Analyst",
+    "company": "AgriSense Labs",
+    "type": "full-time",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel",
+      "DAX"
+    ],
+    "experience_years": 5,
+    "posted_on": "2026-12-22",
+    "salary_lpa": {
+      "min": 6,
+      "max": 12
+    },
+    "office": {
+      "area": "Sector 62",
+      "days_in_office": 3
+    },
+    "applicants": []
+  }
+]<!--/code--></code></pre>
+      </details>
+      <details><summary>Show <code>data/profiles.json</code> (copy it)</summary>
+        <pre data-file="data/profiles.json"><code><!--code:mini-05-cosmos-jobs/data/profiles.json-->[
+  {
+    "id": "neha.sharma",
+    "name": "Neha Sharma",
+    "headline": "BCA final year, Power BI and SQL",
+    "skills": [
+      "SQL",
+      "Power BI",
+      "Excel"
+    ],
+    "preferred_cities": [
+      "Noida",
+      "Gurugram",
+      "Remote"
+    ],
+    "certifications": [
+      "DP-900"
+    ],
+    "looking_for": [
+      "internship",
+      "full-time"
+    ],
+    "applied": []
+  },
+  {
+    "id": "arjun.mehta",
+    "name": "Arjun Mehta",
+    "headline": "Python developer moving into data engineering",
+    "skills": [
+      "Python",
+      "SQL",
+      "Spark",
+      "Azure Data Factory"
+    ],
+    "preferred_cities": [
+      "Bengaluru",
+      "Pune"
+    ],
+    "certifications": [
+      "DP-900",
+      "DP-700"
+    ],
+    "experience_years": 2,
+    "looking_for": [
+      "full-time"
+    ],
+    "applied": []
+  },
+  {
+    "id": "fatima.khan",
+    "name": "Fatima Khan",
+    "headline": "Junior DBA, SQL Server",
+    "skills": [
+      "T-SQL",
+      "Azure SQL",
+      "Backup and restore"
+    ],
+    "preferred_cities": [
+      "Hyderabad",
+      "Remote"
+    ],
+    "certifications": [
+      "DP-900"
+    ],
+    "experience_years": 1,
+    "looking_for": [
+      "full-time",
+      "contract"
+    ],
+    "portfolio": "https://github.com/&lt;username&gt;",
+    "applied": []
+  },
+  {
+    "id": "rohit.verma",
+    "name": "Rohit Verma",
+    "headline": "MBA analytics, Excel and DAX",
+    "skills": [
+      "Excel",
+      "DAX",
+      "Power BI",
+      "Data modelling"
+    ],
+    "preferred_cities": [
+      "Gurugram",
+      "Noida"
+    ],
+    "certifications": [],
+    "looking_for": [
+      "full-time",
+      "part-time"
+    ],
+    "applied": []
+  },
+  {
+    "id": "priya.nair",
+    "name": "Priya Nair",
+    "headline": "Final-year B.Tech, loves NoSQL",
+    "skills": [
+      "Python",
+      "Cosmos DB",
+      "NoSQL data modelling"
+    ],
+    "preferred_cities": [
+      "Bengaluru",
+      "Remote"
+    ],
+    "certifications": [
+      "DP-900"
+    ],
+    "looking_for": [
+      "internship",
+      "contract"
+    ],
+    "languages": [
+      "English",
+      "Malayalam",
+      "Hindi"
+    ],
+    "applied": []
+  }
+]<!--/code--></code></pre>
+      </details>
+    </li>
+
+    <li><strong>Write <code>cosmos_store.py</code>.</strong>
+      <pre data-file="cosmos_store.py"><code class="lang-py"><!--code:mini-05-cosmos-jobs/cosmos_store.py-->"""
+cosmos_store.py - everything that talks to the RR Skillverse Careers job board in Azure Cosmos DB.
+
+What this file teaches (DP-900, "Non-relational data on Azure"):
+  1. Documents: JSON items that don't all share the same fields
+  2. Partition keys: why /city decides which reads are cheap
+  3. Request units (RU): the "price tag" Cosmos DB puts on every operation
+  4. Point read vs single-partition query vs cross-partition query
+  5. Optimistic concurrency with ETags (two people editing the same item)
+"""
+
+import json
+import os
+from pathlib import Path
+
+from azure.core import MatchConditions
+from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
+from azure.identity import DefaultAzureCredential
+from dotenv import load_dotenv
+
+load_dotenv()
+
+HERE = Path(__file__).parent
+JOBS, PROFILES = "jobs", "profiles"
+PARTITION_KEYS = {JOBS: "/city", PROFILES: "/id"}
+
+
+# ---------------------------------------------------------------------------
+# 1. Settings and client
+# ---------------------------------------------------------------------------
+def get_settings() -&gt; dict:
+    endpoint = os.getenv("COSMOS_ENDPOINT", "").strip()
+    if not endpoint:
+        raise RuntimeError("Missing settings: COSMOS_ENDPOINT. "
+                           "Copy .env.example to .env and fill in your account's URI.")
+    return {"endpoint": endpoint,
+            "database": os.getenv("COSMOS_DATABASE", "careers").strip() or "careers",
+            "key": os.getenv("COSMOS_KEY", "").strip()}   # ONLY for the local emulator
+
+
+def get_containers(settings: dict) -&gt; dict:
+    """Return {'jobs': ContainerProxy, 'profiles': ContainerProxy}.
+
+    With Entra ID (the normal way) the database and containers must already
+    exist: you created them in the portal. Data-plane roles can read and
+    write items, but creating databases is a control-plane job.
+    """
+    if settings["key"]:  # local emulator only
+        client = CosmosClient(settings["endpoint"], credential=settings["key"])
+        db = client.create_database_if_not_exists(settings["database"])
+        return {name: db.create_container_if_not_exists(name, partition_key=PartitionKey(path=pk))
+                for name, pk in PARTITION_KEYS.items()}
+    credential = DefaultAzureCredential(exclude_interactive_browser_credential=True)
+    db = CosmosClient(settings["endpoint"], credential=credential).get_database_client(settings["database"])
+    return {name: db.get_container_client(name) for name in PARTITION_KEYS}
+
+
+def last_charge(container) -&gt; float:
+    """Every response carries its cost in RUs in the x-ms-request-charge header."""
+    headers = container.client_connection.last_response_headers
+    return round(float(headers.get("x-ms-request-charge", 0)), 2)
+
+
+# ---------------------------------------------------------------------------
+# 2. Load the documents
+# ---------------------------------------------------------------------------
+def read_seed(name: str) -&gt; list[dict]:
+    return json.loads((HERE / "data" / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def load_all(containers: dict) -&gt; dict:
+    """Upsert every job and profile. Upsert = insert, or replace if the id exists."""
+    summary = {}
+    for name in (JOBS, PROFILES):
+        total = 0.0
+        for item in read_seed(name):
+            containers[name].upsert_item(item)
+            total += last_charge(containers[name])
+        summary[name] = {"items": len(read_seed(name)), "total_ru": round(total, 2)}
+    return summary
+
+
+def field_report(items: list[dict]) -&gt; list[dict]:
+    """Which fields appear, and in how many documents? (No fixed schema!)"""
+    counts: dict[str, int] = {}
+    for item in items:
+        for key in item:
+            if not key.startswith("_"):   # skip system fields like _etag, _ts
+                counts[key] = counts.get(key, 0) + 1
+    return [{"field": k, "in_documents": v, "of": len(items)}
+            for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+# ---------------------------------------------------------------------------
+# 3. Three ways to read, and what each costs
+# ---------------------------------------------------------------------------
+def point_read(container, item_id: str, partition_value: str) -&gt; tuple[dict | None, float]:
+    """The cheapest read in Cosmos DB: id + partition key. About 1 RU for a small item."""
+    try:
+        item = container.read_item(item=item_id, partition_key=partition_value)
+        return item, last_charge(container)
+    except CosmosResourceNotFoundError:
+        return None, last_charge(container)
+
+
+def run_query(container, query: str, parameters: list[dict] | None = None,
+              partition_value: str | None = None) -&gt; tuple[list[dict], float]:
+    """Run a query and add up the RUs of every page of results.
+
+    With partition_value: the query goes to ONE partition.
+    Without it: Cosmos DB must ask every partition (a cross-partition query).
+    """
+    options = {"partition_key": partition_value} if partition_value is not None \
+        else {"enable_cross_partition_query": True}
+    pages = container.query_items(query=query, parameters=parameters or [], **options).by_page()
+    items, total = [], 0.0
+    for page in pages:
+        items.extend(page)
+        total += last_charge(container)
+    return items, round(total, 2)
+
+
+def jobs_in_city(container, city: str, skill: str):
+    """Single-partition query: the partition key is in the filter."""
+    return run_query(container,
+                     "SELECT j.id, j.title, j.company, j.type, j.skills FROM j "
+                     "WHERE j.city = @city AND ARRAY_CONTAINS(j.skills, @skill)",
+                     [{"name": "@city", "value": city}, {"name": "@skill", "value": skill}],
+                     partition_value=city)
+
+
+def jobs_anywhere(container, skill: str):
+    """Cross-partition query: no city given, so every partition is asked."""
+    return run_query(container,
+                     "SELECT j.id, j.title, j.company, j.city, j.type FROM j "
+                     "WHERE ARRAY_CONTAINS(j.skills, @skill)",
+                     [{"name": "@skill", "value": skill}])
+
+
+def count_by_type(container, job_type: str):
+    """An aggregate across all partitions. VALUE returns a bare number, not an object."""
+    items, ru = run_query(container, "SELECT VALUE COUNT(1) FROM j WHERE j.type = @t",
+                          [{"name": "@t", "value": job_type}])
+    return (sum(items) if items else 0), ru   # each partition may return its own partial count
+
+
+# ---------------------------------------------------------------------------
+# 4. Match a candidate to jobs, and apply (with ETags)
+# ---------------------------------------------------------------------------
+def matches_for(containers: dict, profile_id: str) -&gt; tuple[list[dict], float]:
+    """Jobs in the candidate's cities, of a type they want, needing at least one of their skills."""
+    profile, ru = point_read(containers[PROFILES], profile_id, profile_id)
+    if profile is None:
+        return [], ru
+    jobs, ru2 = run_query(containers[JOBS],
+                          "SELECT j.id, j.title, j.company, j.city, j.type, j.skills FROM j "
+                          "WHERE ARRAY_CONTAINS(@cities, j.city) AND ARRAY_CONTAINS(@types, j.type) "
+                          "AND EXISTS(SELECT VALUE s FROM s IN j.skills WHERE ARRAY_CONTAINS(@skills, s))",
+                          [{"name": "@cities", "value": profile["preferred_cities"]},
+                           {"name": "@types", "value": profile["looking_for"]},
+                           {"name": "@skills", "value": profile["skills"]}])
+    for job in jobs:
+        common = [s for s in job["skills"] if s in profile["skills"]]
+        job["match"] = f"{len(common)}/{len(job['skills'])} skills"
+        job["score"] = len(common) / len(job["skills"])
+    jobs.sort(key=lambda j: (-j["score"], j["id"]))
+    return jobs, round(ru + ru2, 2)
+
+
+def _append_with_etag(container, item_id: str, partition_value: str, field: str, value: str,
+                      attempts: int = 3) -&gt; tuple[bool, float]:
+    """Read, change, write back ONLY IF nobody changed it in between (ETag check).
+
+    If someone else saved first, Cosmos DB answers 412 (precondition failed):
+    we read the fresh copy and try again, so nobody's change is lost.
+    """
+    ru = 0.0
+    for _ in range(attempts):
+        item = container.read_item(item=item_id, partition_key=partition_value)
+        ru += last_charge(container)
+        if value in item.get(field, []):
+            return False, round(ru, 2)          # already there: nothing to do
+        item.setdefault(field, []).append(value)
+        try:
+            container.replace_item(item=item_id, body=item, etag=item["_etag"],
+                                   match_condition=MatchConditions.IfNotModified)
+            ru += last_charge(container)
+            return True, round(ru, 2)
+        except CosmosHttpResponseError as exc:
+            if exc.status_code != 412:
+                raise
+    raise RuntimeError("The item kept changing while we tried to save it. Try again.")
+
+
+def apply(containers: dict, profile_id: str, job_id: str, city: str) -&gt; dict:
+    """Record an application on the job AND on the profile.
+
+    These are two items in two containers, so this is NOT one transaction:
+    Cosmos DB transactions only cover items in the same partition.
+    """
+    added_job, ru1 = _append_with_etag(containers[JOBS], job_id, city, "applicants", profile_id)
+    added_profile, ru2 = _append_with_etag(containers[PROFILES], profile_id, profile_id, "applied", job_id)
+    return {"new_application": added_job or added_profile, "ru": round(ru1 + ru2, 2)}
+
+
+def friendly_error(exc: Exception) -&gt; str:
+    text = str(exc)
+    if "RBAC" in text or "does not have required" in text:
+        return ("Your account can sign in but has no data-plane role on this Cosmos DB account. "
+                "Run the role-assignment command from step 6 on the project page, wait a minute, try again.")
+    if isinstance(exc, CosmosResourceNotFoundError) or "NotFound" in text:
+        return "Database or container not found. Check COSMOS_DATABASE in .env and the container names (jobs, profiles)."
+    if "429" in text or "TooManyRequests" in text:
+        return "Too many requests: you used up this second's RUs. Wait a moment and try again."
+    if "CredentialUnavailable" in text or "az login" in text:
+        return "Not signed in. Run `az login` in this terminal, then restart the app."
+    if "getaddrinfo" in text or "Name or service not known" in text:
+        return "Can't find that account. Check COSMOS_ENDPOINT in .env (https://&lt;account&gt;.documents.azure.com:443/)."
+    return text<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write <code>seed.py</code> and run it.</strong>
+      <pre data-file="seed.py"><code class="lang-py"><!--code:mini-05-cosmos-jobs/seed.py-->"""
+seed.py - load the job board's documents into Cosmos DB and show what it cost.
+
+Run:  python seed.py      (safe to run again: upsert replaces items with the same id)
+"""
+
+from cosmos_store import JOBS, PROFILES, field_report, friendly_error, get_containers, get_settings, load_all, read_seed
+
+try:
+    containers = get_containers(get_settings())
+    summary = load_all(containers)
+except Exception as exc:
+    raise SystemExit(f"❌ {friendly_error(exc)}")
+
+for name in (JOBS, PROFILES):
+    s = summary[name]
+    print(f"{name:9} {s['items']:3} items upserted   {s['total_ru']:8.2f} RU   "
+          f"(about {s['total_ru'] / s['items']:.1f} RU per item)")
+
+print("\nFields in the job documents (no fixed schema):")
+for row in field_report(read_seed(JOBS)):
+    print(f"  {row['field']:22} in {row['in_documents']:2} of {row['of']}")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python seed.py</code></pre>
+      <div class="you-should-see"><code>jobs 30 items upserted</code> and <code>profiles 5 items upserted</code>, each with a total RU and a per-item average (writes cost several RU each), then the field report: 9 fields in all 30 jobs, and others such as <code>salary_lpa</code> (21), <code>office</code> (11), <code>stipend_per_month_inr</code> (6) and <code>day_rate_inr</code> (3).</div>
+      <p>In Data Explorer, open <code>jobs</code> → <b>Items</b> and click one. Cosmos DB has added system properties: <code>_etag</code>, <code>_ts</code> (last-modified time) and others.</p>
+    </li>
+
+    <li><strong>Write the app and run it.</strong>
+      <pre data-file="app.py"><code class="lang-py"><!--code:mini-05-cosmos-jobs/app.py-->"""
+app.py - RR Skillverse Careers job board on Azure Cosmos DB for NoSQL.
+
+Run:  streamlit run app.py
+"""
+
+import streamlit as st
+
+import cosmos_store as cs
+
+st.set_page_config(page_title="RR Skillverse Careers · Job Board", page_icon="💼", layout="wide")
+st.title("💼 RR Skillverse Careers · Job Board")
+st.caption("Mini project 5 · Azure Cosmos DB for NoSQL: documents, partition keys and request units")
+
+try:
+    settings = cs.get_settings()
+    containers = cs.get_containers(settings)
+except Exception as exc:
+    st.error(cs.friendly_error(exc))
+    st.stop()
+
+if "ru_log" not in st.session_state:
+    st.session_state.ru_log = []
+
+
+def log(operation: str, ru: float, items: int) -&gt; None:
+    st.session_state.ru_log.append({"operation": operation, "items returned": items, "RU": ru})
+
+
+jobs_c = containers[cs.JOBS]
+t1, t2, t3, t4 = st.tabs(["1 · Documents", "2 · Three ways to read", "3 · Match and apply", "4 · RU meter"])
+
+# --- 1. Documents --------------------------------------------------------------
+with t1:
+    st.markdown("Every job is a **JSON document**. Internships have a stipend, contracts a day rate, "
+                "full-time jobs a salary range. No `ALTER TABLE` needed.")
+    if st.button("Load the seed data", type="primary"):
+        try:
+            summary = cs.load_all(containers)
+            for name, s in summary.items():
+                st.success(f"{name}: {s['items']} items upserted for {s['total_ru']} RU")
+                log(f"Upsert all {name}", s["total_ru"], s["items"])
+        except Exception as exc:
+            st.error(cs.friendly_error(exc))
+    seed = cs.read_seed(cs.JOBS)
+    left, right = st.columns(2)
+    with left:
+        pick = st.selectbox("Look at one job", [f"{j['id']} · {j['title']} · {j['city']}" for j in seed])
+        st.json(next(j for j in seed if j["id"] == pick.split(" · ")[0]))
+    with right:
+        st.markdown("**Fields and how many documents have them**")
+        st.dataframe(cs.field_report(seed), width="stretch", hide_index=True)
+
+# --- 2. Reads ------------------------------------------------------------------
+with t2:
+    st.markdown("The container `jobs` is partitioned by **/city**. Compare the cost of three reads.")
+    cities = sorted({j["city"] for j in cs.read_seed(cs.JOBS)})
+    a, b, c = st.columns(3)
+    with a:
+        st.markdown("**① Point read** (id + city)")
+        job_id = st.text_input("Job id", "J001")
+        city = st.selectbox("City (partition key)", cities, index=cities.index("Remote"))
+        if st.button("Read item"):
+            try:
+                item, ru = cs.point_read(jobs_c, job_id, city)
+                log(f"Point read {job_id}", ru, 1 if item else 0)
+                st.write(item or "Not found. Is the city right? The same id in another partition is another item.")
+                st.metric("Cost", f"{ru} RU")
+            except Exception as exc:
+                st.error(cs.friendly_error(exc))
+    with b:
+        st.markdown("**② Query in one partition**")
+        city2 = st.selectbox("City", cities, key="city2")
+        skill = st.text_input("Skill", "SQL")
+        if st.button("Query one city"):
+            try:
+                rows, ru = cs.jobs_in_city(jobs_c, city2, skill)
+                log(f"Query {city2} for {skill}", ru, len(rows))
+                st.dataframe(rows, width="stretch", hide_index=True)
+                st.metric("Cost", f"{ru} RU")
+            except Exception as exc:
+                st.error(cs.friendly_error(exc))
+    with c:
+        st.markdown("**③ Cross-partition query**")
+        skill3 = st.text_input("Skill ", "SQL", key="skill3")
+        if st.button("Query every city"):
+            try:
+                rows, ru = cs.jobs_anywhere(jobs_c, skill3)
+                log(f"Query all cities for {skill3}", ru, len(rows))
+                st.dataframe(rows, width="stretch", hide_index=True)
+                st.metric("Cost", f"{ru} RU")
+            except Exception as exc:
+                st.error(cs.friendly_error(exc))
+    job_type = st.selectbox("Count jobs of type (an aggregate across partitions)",
+                            ["full-time", "internship", "contract", "part-time"])
+    if st.button("Count"):
+        try:
+            n, ru = cs.count_by_type(jobs_c, job_type)
+            log(f"COUNT {job_type}", ru, 1)
+            st.write(f"**{n}** {job_type} jobs · {ru} RU")
+        except Exception as exc:
+            st.error(cs.friendly_error(exc))
+
+# --- 3. Match and apply ----------------------------------------------------------
+with t3:
+    profiles = {p["id"]: p for p in cs.read_seed(cs.PROFILES)}
+    who = st.selectbox("Candidate", list(profiles), format_func=lambda p: f"{profiles[p]['name']} · {profiles[p]['headline']}")
+    st.caption(f"Skills: {', '.join(profiles[who]['skills'])} · Cities: {', '.join(profiles[who]['preferred_cities'])} "
+               f"· Looking for: {', '.join(profiles[who]['looking_for'])}")
+    try:
+        found, ru = cs.matches_for(containers, who)
+        st.dataframe([{k: v for k, v in j.items() if k != "score"} for j in found], width="stretch", hide_index=True)
+        st.caption(f"{len(found)} matching jobs · {ru} RU (profile point read + one cross-partition query)"
+                   + ("" if found else " · Nothing yet? Load the seed data in tab 1."))
+    except Exception as exc:
+        found = []
+        st.error(cs.friendly_error(exc))
+    if found:
+        target = st.selectbox("Apply for", [f"{j['id']} · {j['title']} · {j['city']}" for j in found])
+        if st.button("Apply"):
+            job_id, _, city = target.split(" · ")
+            try:
+                result = cs.apply(containers, who, job_id, city)
+                log(f"Apply {who} → {job_id}", result["ru"], 2)
+                if result["new_application"]:
+                    st.success(f"Applied. Saved on the job and on the profile with ETag checks · {result['ru']} RU")
+                else:
+                    st.info(f"Already applied, nothing changed · {result['ru']} RU")
+            except Exception as exc:
+                st.error(cs.friendly_error(exc))
+
+# --- 4. RU meter -------------------------------------------------------------------
+with t4:
+    st.markdown("Everything you did in this session, and what Cosmos DB charged for it. "
+                "Free tier: the first **1000 RU/s** and **25 GB** of the account are free.")
+    if st.session_state.ru_log:
+        st.dataframe(st.session_state.ru_log, width="stretch", hide_index=True)
+        st.metric("Total", f"{round(sum(r['RU'] for r in st.session_state.ru_log), 2)} RU")
+    else:
+        st.caption("Nothing yet. Try the reads in tab 2.")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">streamlit run app.py</code></pre>
+      <ul>
+        <li><b>2 · Three ways to read</b>: point-read <code>J001</code> in <code>Remote</code>, then in <code>Noida</code>. <span class="muted">The first returns the Cosmos DB Developer contract for about 1 RU. The second finds nothing: the same id in another partition is a different item.</span></li>
+        <li>Query one city (Noida, SQL), then every city (SQL). <span class="muted">3 jobs vs 18 jobs. Compare the RU: the cross-partition query costs several times more.</span></li>
+        <li><b>3 · Match and apply</b>: pick Neha. <span class="muted">9 matching jobs, best match first. Apply for one; apply again: “Already applied”.</span></li>
+        <li><b>4 · RU meter</b>: <span class="muted">every operation of your session and its cost.</span></li>
+      </ul>
+    </li>
+
+    <li><strong>Query in Data Explorer.</strong> Open <code>jobs</code> → <b>New SQL Query</b> and run each. After each, open <b>Query Stats</b>.
+      <pre data-shell="Data Explorer · NoSQL query" data-nocopy><code class="lang-sql">SELECT * FROM j WHERE j.city = "Pune"
+SELECT j.title, j.salary_lpa.min FROM j WHERE IS_DEFINED(j.salary_lpa) ORDER BY j.salary_lpa.min DESC
+SELECT VALUE COUNT(1) FROM j WHERE ARRAY_CONTAINS(j.skills, "Power BI")</code></pre>
+      <div class="you-should-see">the <b>Request Charge</b> for each in Query Stats. The second query shows how to deal with fields only some documents have: <code>IS_DEFINED</code>.</div>
+    </li>
+
+    <li><strong>Look at the consistency setting.</strong> The account → <b>Default consistency</b>. It's <b>Session</b>. Read the five options and their latency-versus-freshness diagram, then leave it as it is.</li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">headers = container.client_connection.last_response_headers
+headers.get("x-ms-request-charge")</code></pre>
+      <div class="why"><p><strong>Every response has a price tag.</strong> Cosmos DB returns the RU cost of each call in a response header. Reading it after every operation is how developers find expensive queries before the bill does.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">container.read_item(item=item_id,
+                    partition_key=partition_value)</code></pre>
+      <div class="why"><p><strong>The point read.</strong> Id plus partition key identifies exactly one item, so there's nothing to search. Design your data so the most frequent reads can be point reads.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">options = {"partition_key": city} if city \
+    else {"enable_cross_partition_query": True}
+...query_items(...).by_page()</code></pre>
+      <div class="why"><p><strong>One partition or all of them.</strong> Naming the partition keeps the query in one place. Without it, the SDK fans the query out to every partition and merges the results. Results come in <strong>pages</strong>, each with its own charge, so the code adds them up.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">WHERE ARRAY_CONTAINS(@cities, j.city)
+  AND EXISTS(SELECT VALUE s FROM s IN j.skills
+             WHERE ARRAY_CONTAINS(@skills, s))</code></pre>
+      <div class="why"><p><strong>Querying inside documents.</strong> <code>ARRAY_CONTAINS</code> tests whether an array has a value. The <code>EXISTS</code> sub-query loops over each job's own <code>skills</code> array: “does any skill of this job appear in the candidate's list?” Values arrive as <code>@parameters</code>, never pasted into the query text.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">container.replace_item(item=item_id, body=item,
+    etag=item["_etag"],
+    match_condition=MatchConditions.IfNotModified)</code></pre>
+      <div class="why"><p><strong>Optimistic concurrency.</strong> Save only if the item is unchanged since we read it. If a counsellor updated the same job a moment ago, Cosmos DB answers 412, and the code re-reads and tries again, so nobody's change is lost.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · M5 Job Board on Cosmos DB <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me build a beginner-friendly Azure Cosmos DB for NoSQL project. Explain each step.
+
+CONTEXT
+- Account URI and database name are in .env (COSMOS_ENDPOINT, COSMOS_DATABASE=careers).
+- Containers already exist: jobs (partition key /city) and profiles (partition key /id).
+- I ran `az login` and have the Cosmos DB Built-in Data Contributor data-plane role.
+- data/jobs.json and data/profiles.json are in the folder. Job fields vary by job type.
+
+TECH STACK
+- Python 3.11+, azure-cosmos, azure-identity (DefaultAzureCredential), python-dotenv, Streamlit 1.50+
+
+FILES TO CREATE
+- cosmos_store.py: get_containers(); last_charge() reading x-ms-request-charge; load_all() with upsert_item and total RU;
+  field_report(); point_read(); run_query() that sums RU across pages (by_page) and is single- or cross-partition;
+  jobs_in_city(), jobs_anywhere(), count_by_type() (SELECT VALUE COUNT(1)); matches_for(profile_id) using ARRAY_CONTAINS
+  and EXISTS over j.skills; apply() that appends to both items with replace_item + ETag (IfNotModified), retrying on 412;
+  friendly_error() for missing RBAC role, not found, 429 and not signed in
+- seed.py, app.py (4 tabs: documents, three ways to read with RU, match and apply, RU meter)
+
+RULES
+- No account keys. Never create databases or containers in code (that's control plane).
+- Parameterised queries only (@name). No GROUP BY.
+
+DEFINITION OF DONE
+1. python seed.py loads 30 jobs and 5 profiles and prints RU totals.
+2. In the app a point read costs about 1 RU and a cross-partition query costs clearly more.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it ask for the primary key “to keep it simple”? Did it call <code>create_database_if_not_exists</code> (which needs control-plane rights your role doesn't have)? Did it format values into query strings?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python seed.py</code></td><td>30 jobs, 5 profiles; the field report lists 17 fields</td></tr>
+        <tr><td>Point read J001 / Remote</td><td>Cosmos DB Developer (contract), about 1 RU</td></tr>
+        <tr><td>Point read J001 / Noida</td><td>Not found</td></tr>
+        <tr><td>Query Noida for SQL · every city for SQL</td><td>3 jobs · 18 jobs, the second costing more RU</td></tr>
+        <tr><td>Count internships</td><td>6</td></tr>
+        <tr><td>Matches: Neha, Arjun, Fatima, Rohit, Priya</td><td>9, 4, 2, 3, 2</td></tr>
+        <tr><td>Apply twice for the same job</td><td>“Applied”, then “Already applied”</td></tr>
+        <tr><td>Run <code>python seed.py</code> again</td><td>Same items (upsert); applications are reset to empty</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary><code>Request blocked by Auth … does not have required RBAC permissions</code></summary><p>The data-plane role from step 3 is missing or hasn't taken effect yet. Check with <code>az cosmosdb sql role assignment list --account-name … --resource-group …</code>, wait five minutes, then restart the app.</p></details>
+  <details class="fix"><summary><code>Resource Not Found</code> on the first call</summary><p>The database or a container name doesn't match: <code>careers</code>, <code>jobs</code>, <code>profiles</code>, all lowercase. Create them in Data Explorer (step 2).</p></details>
+  <details class="fix"><summary><code>Request originated from IP … through public internet. This is blocked</code></summary><p>Your IP changed. The account → <b>Networking</b> → <b>Add my current IP</b> → <b>Save</b>. It takes a few minutes.</p></details>
+  <details class="fix"><summary>429 <code>TooManyRequests</code></summary><p>You used more than 400 RU in one second, for example by seeding twice at once. The SDK retries automatically a few times; if it still fails, wait a moment. In production you'd raise throughput or make queries cheaper.</p></details>
+  <details class="fix"><summary>The partition key is wrong</summary><p>It can't be changed. Delete the container, create it again with the right key, and run <code>python seed.py</code>.</p></details>
+  <details class="fix"><summary>The free tier option is greyed out</summary><p>Another Cosmos DB account in this subscription already has it. Don't create a paid account by accident: use that account, or read <a href="../setup/costs.html">S4</a>.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>An app already uses MongoDB drivers. Which Cosmos DB API lets it move with the fewest changes?</summary><p><strong>Azure Cosmos DB for MongoDB.</strong></p></details>
+  <details class="check"><summary>Which API suits data about relationships, like “people who know people”?</summary><p><strong>Apache Gremlin</strong> (graph).</p></details>
+  <details class="check"><summary>What is a request unit?</summary><p>The currency Cosmos DB uses to measure the cost of every operation (CPU, memory and I/O together). A point read of a 1 KB item costs about 1 RU.</p></details>
+  <details class="check"><summary>Why is a query that names the partition key cheaper?</summary><p>It runs in one logical partition. Without the key, every partition is searched.</p></details>
+  <details class="check"><summary>Which consistency level is the default, and what does it guarantee?</summary><p><strong>Session</strong>: within your session you always read your own writes, in order.</p></details>
+  <details class="check"><summary>Name three reasons to choose Cosmos DB over Azure SQL Database.</summary><p>Flexible schema (documents with different fields), predictable low latency at any scale, and turnkey global distribution with multi-region writes. Choose Azure SQL when you need joins across tables and multi-row transactions.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li>The free tier keeps this account at ₹0 while you stay within 1000 RU/s and 25 GB, and <b>Limit total account throughput</b> makes sure of that. You can keep it.</li>
+    <li>Adding containers with their own throughput, or a second region, can take you past the free amount. Don't, unless you've checked the cost.</li>
+    <li>To remove it: delete the account (the free tier then becomes available to a new account), or the resource group (<a href="../setup/costs.html#cleanup">S4</a>).</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/mini-05-cosmos-jobs/</code>, with “What I learned” in your own words.</li>
+    <li><strong>Screenshot</strong> tab 2 with all three reads and their RU, as <code>docs/screenshot.png</code>. Blur the account URI.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>skillverse-cosmos-jobs</code>. Check <code>.env</code> isn't committed.</li>
+    <li><strong>Topics</strong>: <code>cosmos-db</code> <code>nosql</code> <code>azure</code> <code>python</code> <code>dp-900</code> <code>dp-420</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Built a job board on Azure Cosmos DB for NoSQL (free tier), modelling jobs with varying fields as JSON documents partitioned by city. Measured request-unit costs of point reads, single-partition and cross-partition queries to justify the partition key, implemented optimistic concurrency with ETags, and secured access with Entra ID data-plane RBAC.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>“Same question, two costs: ‘SQL jobs in Noida’ vs ‘SQL jobs anywhere’. In Cosmos DB the second one asks every partition, and the request-unit bill shows it. This week I built a job board where every job has different fields, chose /city as the partition key, and measured why. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #CosmosDB #DP900”</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>A bad partition key</h4><p>Create a container <code>jobs_by_type</code> partitioned by <code>/type</code>, load the jobs, and compare the RU of “jobs in Noida”. Write down why it's worse.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Time to live</h4><p>Turn on TTL for <code>jobs</code> and give internships <code>"ttl": 2592000</code> (30 days) so expired posts delete themselves.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>An applications container</h4><p>Move applications to their own container partitioned by <code>/job_id</code>. Use a transactional batch to write two items in the same partition together.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Indexing policy</h4><p>Exclude <code>/perks/*</code> from indexing and compare the RU of an upsert before and after. Every indexed path costs a little on every write.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Change feed</h4><p>Read the change feed of <code>jobs</code> and print each new or changed job: the basis of event-driven apps and of N3's live data.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Vector search for matching</h4><p>Store an embedding of each job's text and match candidates by meaning, not just exact skill names. The AI side of this platform.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong><a href="mini-06-sales-dashboard.html">M6 · Sales Dashboard (Power BI)</a></strong>: the data is stored; now it has to answer questions. You'll model ShopNest's orders as a star schema, write DAX measures and build the report managers asked for.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

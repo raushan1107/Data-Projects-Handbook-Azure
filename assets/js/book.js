@@ -29,10 +29,10 @@
       { id: "projects", tag: "★", title: "All projects", href: "projects/index.html", status: "live" },
       { id: "mini-01", tag: "M1", title: "Data Shapes Explorer", href: "projects/mini-01-data-shapes.html", status: "live" },
       { id: "mini-02", tag: "M2", title: "Enrolment Database (SQL)", href: "projects/mini-02-enrolment-db.html", status: "live" },
-      { id: "mini-03", tag: "M3", title: "Move to Azure SQL", href: "projects/mini-03-azure-sql.html", status: "soon" },
-      { id: "mini-04", tag: "M4", title: "Storage Locker (Blob + Data Lake)", href: "projects/mini-04-storage-locker.html", status: "soon" },
-      { id: "mini-05", tag: "M5", title: "Job Board on Cosmos DB", href: "projects/mini-05-cosmos-jobs.html", status: "soon" },
-      { id: "mini-06", tag: "M6", title: "Sales Dashboard (Power BI)", href: "projects/mini-06-sales-dashboard.html", status: "soon" }
+      { id: "mini-03", tag: "M3", title: "Move to Azure SQL", href: "projects/mini-03-azure-sql.html", status: "live" },
+      { id: "mini-04", tag: "M4", title: "Storage Locker (Blob + Data Lake)", href: "projects/mini-04-storage-locker.html", status: "live" },
+      { id: "mini-05", tag: "M5", title: "Job Board on Cosmos DB", href: "projects/mini-05-cosmos-jobs.html", status: "live" },
+      { id: "mini-06", tag: "M6", title: "Sales Dashboard (Power BI)", href: "projects/mini-06-sales-dashboard.html", status: "live" }
     ]},
     { group: "Minor projects (about a day)", items: [
       { id: "minor-01", tag: "N1", title: "Daily Sales Pipeline (Data Factory)", href: "projects/minor-01-sales-pipeline.html", status: "soon" },

@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M6 · Sales Dashboard · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Model ShopNest's orders as a star schema, write DAX measures, build a one-page Power BI report, test every number against pandas, and publish it. DP-900 analytics and data visualisation.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="mini-06">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Mini project · M6</p>
+  <h1>Sales Dashboard (Power BI)</h1>
+  <p class="lead">ShopNest's managers ask the same questions every Monday, and get one giant spreadsheet in reply. In this project you turn 50,000 order lines into a <strong>star schema</strong>, write <strong>DAX measures</strong> for sales, returns and month-on-month growth, build a one-page <strong>Power BI</strong> report they can filter themselves, and prove every number on it is right.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>2–3 hours</span></div>
+    <div><b>Level</b><span>Beginner</span></div>
+    <div><b>Azure cost</b><span>₹0</span></div>
+    <div><b>Industry</b><span>E-commerce</span></div>
+    <div><b>Role</b><span>Data analyst</span></div>
+    <div><b>DP-900</b><span>Analytics · Data visualisation</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Meera, Head of Category, ShopNest</span>
+    "Every Monday I ask three things: which category is selling, are returns going up, and how did this month do against last month? Every Monday I get a 50,000-row spreadsheet and spend an hour with filters. I want one page. I want to click 'Kitchen' and 'South' and see the numbers change. And I need to trust them: last quarter two reports gave two different totals."
+  </div>
+  <p><strong>Raushan's note:</strong> "This is the data analyst's core job, and it's PL-300 in miniature. Model first, visuals last: a good star schema makes every measure simple. And Meera's last sentence is the important one. We'll compute every number in Python first, so the report can be tested, not just admired."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>A <strong>star schema</strong>: <code>fact_sales</code> and four dimensions (date, product, city, customer)</li>
+        <li>A complete <strong>date table</strong>, marked as the model's date table</li>
+        <li>Eight <strong>DAX measures</strong>, including return rate and month-on-month growth with <code>DATEADD</code></li>
+        <li>A one-page <strong>report</strong>: five cards, a trend line, three bar charts, three slicers</li>
+        <li><strong>check_model.py</strong>: the number every card and bar must show, computed separately in pandas</li>
+        <li>The report <strong>published</strong> to the Power BI service, with a dashboard</li>
+        <li>A Streamlit <strong>twin</strong> of the report for Macs and for comparison</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I built a sales report for an e-commerce company in Power BI. I modelled 50,000 order lines as a star schema with a fact table and four dimensions, single-direction one-to-many relationships, and a marked date table so time intelligence works. I wrote DAX measures for delivered sales, return rate, average order value and month-on-month growth. Before sharing it, I computed the expected values independently in pandas and checked every card against them, because two reports with different totals is how trust in data is lost."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/08-visualising-data.html#powerbi" target="_blank" rel="noopener"><b>Data, Decoded · Ch 08</b>Power BI: Desktop, the service, reports and dashboards</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/08-visualising-data.html#model" target="_blank" rel="noopener"><b>Data, Decoded · Ch 08</b>Data models: tables, relationships, star schema</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/08-visualising-data.html#dax" target="_blank" rel="noopener"><b>Data, Decoded · Ch 08</b>Measures and DAX</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/08-visualising-data.html#choose" target="_blank" rel="noopener"><b>Data, Decoded · Ch 08</b>Choosing the right chart, and charts that mislead</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/02-core-concepts.html#olap" target="_blank" rel="noopener"><b>Data, Decoded · Ch 02</b>Analytical workloads (OLAP)</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-fundamentals-data-visualization/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore fundamentals of data visualization</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/power-bi/guidance/star-schema" target="_blank" rel="noopener"><b>Microsoft Learn</b>Understand star schema and its importance for Power BI</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: M6 build-along</a>
+  </div>
+
+  <h3>The ideas this project is built on</h3>
+  <div class="grid">
+    <div class="card"><h4>1 · Facts and dimensions</h4><p>A <strong>fact table</strong> records events you measure: one row per order line, with numbers (quantity, sales) and keys. <strong>Dimension tables</strong> describe the things you slice by: products, dates, cities, customers.</p></div>
+    <div class="card"><h4>2 · The star schema</h4><p>The fact in the middle, one relationship to each dimension. Filters flow <em>from</em> a dimension <em>to</em> the fact (one-to-many). Simple to understand, fast to query, and what Power BI is designed for.</p></div>
+    <div class="card"><h4>3 · The date table</h4><p>One row for every day, with year, month and weekday columns. Marking it as the date table lets DAX time-intelligence functions like <code>DATEADD</code> and <code>TOTALYTD</code> work.</p></div>
+    <div class="card"><h4>4 · Measures</h4><p>A <strong>measure</strong> is a DAX formula calculated at query time for whatever is filtered: the same <code>Total Sales</code> shows the grand total on a card and per category on a bar chart. A <strong>calculated column</strong> is computed once per row and stored.</p></div>
+    <div class="card"><h4>5 · Reports and dashboards</h4><p>A <strong>report</strong> is one or more interactive pages built on one semantic model, made in Desktop or the service. A <strong>dashboard</strong> is a single page of tiles pinned from reports, made only in the service.</p></div>
+    <div class="card"><h4>6 · Choosing visuals</h4><p>One question, one visual. Trend over time: line. Compare categories: bar. One headline number: card. Exact values: table. Share of a whole with few parts: maybe a donut; usually a bar is clearer.</p></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Power BI Desktop</strong></td><td>Model, measures, report</td><td>Free, and the tool DP-900 and PL-300 are built around. Windows only.</td></tr>
+        <tr><td><strong>Power BI service</strong></td><td>Publish, dashboard, share</td><td>Needs a work or school account (<a href="../setup/accounts.html">S1</a>). Sharing with others needs a Pro or trial licence.</td></tr>
+        <tr><td><strong>DAX</strong></td><td>Measures</td><td>Power BI's formula language</td></tr>
+        <tr><td><strong>pandas</strong></td><td>Build the star schema; compute expected values</td><td>Same as M1</td></tr>
+        <tr><td><strong>Streamlit</strong></td><td>The report's twin</td><td>Runs anywhere, including macOS</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>You finished <a href="mini-01-data-shapes.html">M1</a>, and its <code>data/raw</code> folder exists.</li>
+    <li>Power BI Desktop is installed (<a href="../setup/tools.html">S2</a>) on Windows. On a Mac, see the callout below.</li>
+    <li>No Azure resources are needed.</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">On a Mac?</span>
+    Power BI Desktop runs only on Windows. Options: a Windows virtual machine (for example Parallels on Apple silicon, which runs Windows on Arm), a college lab PC, or Windows 365. Without any of those, build the model and run <code>check_model.py</code> and the Streamlit twin, which show the same model and numbers, and read the Desktop steps so you know them for the exam.
+  </div>
+
+  <div class="callout tip">
+    <span class="title">How this release was tested</span>
+    <code>build_model.py</code>, <code>check_model.py</code> and the Streamlit twin were run end to end, and the filtered numbers were checked against a separate calculation. The DAX in <code>measures.dax</code> uses standard functions with the same definitions as <code>check_model.py</code>, but this release's checks didn't run it inside Power BI Desktop. Your cards should match the numbers below; if one doesn't, check the relationship or the measure first.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow the flat orders file into a star schema and onto a report.">
+    <svg viewBox="0 0 920 400" role="img" aria-label="Architecture: build_model.py turns M1 orders into a star schema of CSV files; Power BI Desktop imports them, adds relationships and DAX measures, and publishes a report; check_model.py and app.py compute the same numbers">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="620" height="365" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="650" y="20" width="260" height="365" rx="14"/><text class="zone-label" x="666" y="42">Power BI service</text>
+
+      <g class="node" id="f-m1"><rect x="30" y="70" width="130" height="65" rx="12"/><text x="95" y="97" text-anchor="middle">📦 M1 orders.csv</text><text class="sub" x="95" y="116" text-anchor="middle">50,000 flat rows</text></g>
+      <g class="node local" id="f-build"><rect x="30" y="170" width="130" height="65" rx="12"/><text x="95" y="198" text-anchor="middle">🏗️ build_model.py</text><text class="sub" x="95" y="217" text-anchor="middle">→ model/*.csv</text></g>
+
+      <g class="node" id="f-fact"><rect x="260" y="150" width="140" height="70" rx="12"/><text x="330" y="180" text-anchor="middle">⭐ fact_sales</text><text class="sub" x="330" y="200" text-anchor="middle">50,000 rows</text></g>
+      <g class="node" id="f-date"><rect x="190" y="65" width="120" height="50" rx="10"/><text x="250" y="95" text-anchor="middle">📅 dim_date</text></g>
+      <g class="node" id="f-prod"><rect x="350" y="65" width="120" height="50" rx="10"/><text x="410" y="95" text-anchor="middle">🏷️ dim_product</text></g>
+      <g class="node" id="f-city"><rect x="190" y="255" width="120" height="50" rx="10"/><text x="250" y="285" text-anchor="middle">🗺️ dim_city</text></g>
+      <g class="node" id="f-cust"><rect x="350" y="255" width="120" height="50" rx="10"/><text x="410" y="285" text-anchor="middle">🧑 dim_customer</text></g>
+
+      <g class="node local" id="f-dax"><rect x="490" y="150" width="125" height="70" rx="12"/><text x="552" y="178" text-anchor="middle">🧮 measures.dax</text><text class="sub" x="552" y="198" text-anchor="middle">8 measures</text></g>
+      <g class="node local" id="f-check"><rect x="30" y="300" width="150" height="65" rx="12"/><text x="105" y="328" text-anchor="middle">✅ check_model.py</text><text class="sub" x="105" y="347" text-anchor="middle">+ app.py twin</text></g>
+
+      <g class="node azure" id="f-report"><rect x="670" y="80" width="220" height="90" rx="12"/><text x="780" y="112" text-anchor="middle">📊 Report</text><text class="sub" x="780" y="134" text-anchor="middle">cards · trend · bars · slicers</text><text class="sub" x="780" y="152" text-anchor="middle">+ semantic model</text></g>
+      <g class="node azure" id="f-dash"><rect x="670" y="230" width="220" height="80" rx="12"/><text x="780" y="262" text-anchor="middle">📌 Dashboard</text><text class="sub" x="780" y="284" text-anchor="middle">tiles pinned from the report</text></g>
+
+      <path class="link" id="fl-mb" d="M95,135 L95,170"/>
+      <path class="link" id="fl-bf" d="M160,200 L260,190"/>
+      <path class="link" id="fl-df" d="M250,115 L300,150"/>
+      <path class="link" id="fl-pf" d="M410,115 L360,150"/>
+      <path class="link" id="fl-cf" d="M250,255 L300,220"/>
+      <path class="link" id="fl-uf" d="M410,255 L360,220"/>
+      <path class="link" id="fl-xf" d="M490,185 L400,185"/>
+      <path class="link" id="fl-pr" d="M615,170 C640,150 650,130 670,125"/>
+      <path class="link" id="fl-rd" d="M780,170 L780,230"/>
+      <path class="link" id="fl-ck" d="M105,300 L105,235"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["f-m1","fl-mb","f-build","fl-bf","f-fact"],"text":"<b>build_model.py</b> reads M1's flat orders and writes a <b>fact table</b>: one row per order line with keys, quantity and <b>sales_inr</b>."},
+        {"on":["f-date","f-prod","f-city","f-cust","f-fact"],"text":"Four <b>dimension tables</b> describe what Meera slices by. Every key in the fact finds exactly one row in each dimension: the script checks."},
+        {"on":["fl-df","fl-pf","fl-cf","fl-uf","f-fact"],"text":"In Power BI, each dimension gets a <b>one-to-many</b> relationship to the fact. Clicking “Kitchen” filters dim_product, and the filter flows along the arrow into fact_sales."},
+        {"on":["f-dax","fl-xf","f-fact"],"text":"<b>Measures</b> in DAX: Total Sales, Delivered Sales, Return Rate, Avg Order Value, MoM %. Each recalculates for whatever is filtered."},
+        {"on":["f-check","fl-ck","f-build"],"text":"<b>check_model.py</b> computes the same numbers in pandas. If the report disagrees, the report is wrong. The <b>app.py</b> twin shows them as a page."},
+        {"on":["f-dax","fl-pr","f-report","fl-rd","f-dash"],"text":"<b>Publish</b> sends the report and its semantic model to the service. Pin the key visuals to a <b>dashboard</b>: the page Meera opens on Monday."}
+      ]
+    </script>
+    <figcaption>M6 architecture. Green: your code. Grey: data. Blue: the Power BI service.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Model shape</td><td><strong>Star schema</strong></td><td>One wide table; a snowflake (dimensions of dimensions)</td><td>A wide table repeats product and city details 50,000 times and makes some measures awkward. A snowflake adds joins for no gain at this size. Microsoft's guidance for Power BI is a star.</td></tr>
+        <tr><td>Where to build it</td><td><strong>Python, before Power BI</strong></td><td>Power Query in Desktop</td><td>The same script can be tested and rerun, and N2 builds the same shape in a lakehouse. Power Query is also a fine choice; PL-300 covers it in depth.</td></tr>
+        <tr><td>Storage mode</td><td><strong>Import</strong></td><td>DirectQuery</td><td>50,000 rows fit easily in memory and import mode is fastest. DirectQuery suits data that's too big or must be live (P1).</td></tr>
+        <tr><td>City</td><td><strong>Its own dimension</strong> with state and region</td><td>Leave the city text in the fact only</td><td>Region and state come from one place, and the region slicer works through the relationship.</td></tr>
+        <tr><td>Relationship direction</td><td><strong>Single</strong> (dimension → fact)</td><td>Both</td><td>Bi-directional filters cause ambiguous paths and slow models. Use them only with a clear reason.</td></tr>
+        <tr><td>Testing</td><td><strong>Expected values from pandas</strong></td><td>“It looks right”</td><td>Meera's two-totals problem. A number you can reproduce independently is a number you can defend.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>One question, one visual</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Meera's question</th><th>Visual</th><th>Fields</th></tr></thead>
+      <tbody>
+        <tr><td>How much did we sell, and how many orders?</td><td>Cards</td><td>Total Sales, Delivered Sales, Orders, Avg Order Value, Return Rate</td></tr>
+        <tr><td>How is it trending, month by month?</td><td>Line chart</td><td>Axis <code>dim_date[year_month]</code>, value Delivered Sales; MoM % in the tooltip</td></tr>
+        <tr><td>Which category sells most?</td><td>Bar chart (horizontal), sorted</td><td><code>dim_product[category]</code>, Total Sales</td></tr>
+        <tr><td>Where are returns highest?</td><td>Bar chart</td><td><code>dim_product[category]</code>, Return Rate</td></tr>
+        <tr><td>Which region sells most?</td><td>Bar chart</td><td><code>dim_city[region]</code>, Total Sales</td></tr>
+        <tr><td>Let me pick month, category, region</td><td>Slicers, in one row at the top</td><td><code>year_month</code>, <code>category</code>, <code>region</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Avoid pie charts with five similar slices, 3D effects, and two different y-axes on one chart. Each makes values harder to compare. <em>Data, Decoded</em> Chapter 08 shows why.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>shopnest-sales-dashboard/
+├── .env.example        ← only if your M1 folder is somewhere else
+├── .gitignore          ← model/ is rebuilt, not committed
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── build_model.py      ← M1 orders → star schema CSVs
+├── measures.dax        ← the measures, ready to paste
+├── check_model.py      ← the numbers the report must show
+├── app.py              ← the Streamlit twin
+└── shopnest-sales.pbix ← your Power BI file (step 9)</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the project folder next to your M1 folder</strong>, name it <code>shopnest-sales-dashboard</code>, and create a virtual environment (as in M1).</li>
+
+    <li><strong>Add the requirements and <code>.gitignore</code>, and install.</strong>
+      <pre data-file="requirements.txt"><code><!--code:mini-06-sales-dashboard/requirements.txt-->pandas&gt;=2.2,&lt;3
+python-dotenv&gt;=1.0,&lt;2
+streamlit&gt;=1.50,&lt;2<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:mini-06-sales-dashboard/.gitignore--># Settings - never commit
+.env
+
+# Generated by build_model.py (rebuild any time)
+model/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Power BI: commit the .pbix only if it is small and has no private data
+# *.pbix
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:mini-06-sales-dashboard/.env.example--># Copy this file to .env if your M1 project is somewhere else.
+# Where M1's export is (relative to this folder, or a full path)
+SOURCE_DIR=../shopnest-data-shapes/data/raw<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">pip install -r requirements.txt</code></pre>
+    </li>
+
+    <li><strong>Write <code>build_model.py</code> and run it.</strong>
+      <pre data-file="build_model.py"><code class="lang-py"><!--code:mini-06-sales-dashboard/build_model.py-->"""
+build_model.py - turn ShopNest's flat orders export into a STAR SCHEMA for Power BI.
+
+What this file teaches (DP-900, "Analytics workloads" and "Data visualization"):
+  1. Fact tables (events you measure) vs dimension tables (things you slice by)
+  2. A proper date table: one row per day, no gaps
+  3. Keys: each dimension row is unique; every fact row finds its dimensions
+
+Run:  python build_model.py     -&gt; writes model/*.csv for Power BI Desktop to import
+"""
+
+import json
+import os
+from pathlib import Path
+
+import pandas as pd
+from dotenv import load_dotenv
+
+load_dotenv()
+HERE = Path(__file__).parent
+MODEL = HERE / "model"
+
+# Where each city is. In a real company this comes from a master-data table.
+CITY_INFO = {
+    "Noida": ("Uttar Pradesh", "North"), "Delhi": ("Delhi", "North"), "Gurugram": ("Haryana", "North"),
+    "Jaipur": ("Rajasthan", "North"), "Mumbai": ("Maharashtra", "West"), "Pune": ("Maharashtra", "West"),
+    "Bengaluru": ("Karnataka", "South"), "Hyderabad": ("Telangana", "South"), "Chennai": ("Tamil Nadu", "South"),
+    "Kolkata": ("West Bengal", "East"),
+}
+
+
+def source_dir() -&gt; Path:
+    path = Path(os.getenv("SOURCE_DIR", "../shopnest-data-shapes/data/raw"))
+    path = path if path.is_absolute() else (HERE / path).resolve()
+    if not (path / "orders.csv").exists():
+        raise FileNotFoundError(f"Can't find M1's orders.csv in {path}. Run 'python make_data.py' in your M1 "
+                                "folder, or set SOURCE_DIR in .env.")
+    return path
+
+
+def build_fact(orders: pd.DataFrame) -&gt; pd.DataFrame:
+    """One row per order line. Only keys, numbers and a few low-cardinality attributes."""
+    fact = orders[["order_id", "order_date", "customer_id", "city", "product_id",
+                   "quantity", "unit_price_inr", "payment_method", "status"]].copy()
+    fact["sales_inr"] = fact["quantity"] * fact["unit_price_inr"]
+    return fact
+
+
+def build_dim_date(orders: pd.DataFrame) -&gt; pd.DataFrame:
+    """Every day of every year in the data, even days with no sales.
+
+    Time-intelligence functions in DAX (DATEADD, TOTALYTD...) need a
+    complete, gap-free date column marked as the model's date table.
+    """
+    dates = pd.to_datetime(orders["order_date"])
+    days = pd.date_range(f"{dates.min().year}-01-01", f"{dates.max().year}-12-31", freq="D")
+    return pd.DataFrame({
+        "date": days.strftime("%Y-%m-%d"),
+        "year": days.year,
+        "quarter": "Q" + days.quarter.astype(str),
+        "month_number": days.month,
+        "month": days.strftime("%b"),
+        "year_month": days.strftime("%Y-%m"),
+        "weekday": days.strftime("%a"),
+        "is_weekend": days.dayofweek &gt;= 5,
+    })
+
+
+def build_dim_product(products: list[dict]) -&gt; pd.DataFrame:
+    return pd.DataFrame([{"product_id": p["product_id"], "product_name": p["name"],
+                          "category": p["category"], "list_price_inr": p["price_inr"]} for p in products])
+
+
+def build_dim_city() -&gt; pd.DataFrame:
+    return pd.DataFrame([{"city": c, "state": s, "region": r} for c, (s, r) in CITY_INFO.items()])
+
+
+def build_dim_customer(orders: pd.DataFrame) -&gt; pd.DataFrame:
+    """One row per customer, with a simple segment based on how often they order."""
+    per = orders.groupby("customer_id").agg(first_order=("order_date", "min"), orders=("order_id", "count"))
+    per["segment"] = pd.cut(per["orders"], bins=[0, 4, 8, 10_000], labels=["Occasional", "Regular", "Loyal"])
+    return per.reset_index()
+
+
+def build_model(src: Path | None = None) -&gt; dict[str, pd.DataFrame]:
+    src = src or source_dir()
+    orders = pd.read_csv(src / "orders.csv")
+    products = json.loads((src / "products.json").read_text(encoding="utf-8"))
+    return {
+        "fact_sales": build_fact(orders),
+        "dim_date": build_dim_date(orders),
+        "dim_product": build_dim_product(products),
+        "dim_city": build_dim_city(),
+        "dim_customer": build_dim_customer(orders),
+    }
+
+
+def check_keys(model: dict[str, pd.DataFrame]) -&gt; list[str]:
+    """The two rules of a star schema. Returns a list of problems (empty = good)."""
+    problems = []
+    links = [("dim_date", "date", "order_date"), ("dim_product", "product_id", "product_id"),
+             ("dim_city", "city", "city"), ("dim_customer", "customer_id", "customer_id")]
+    fact = model["fact_sales"]
+    for dim, key, fk in links:
+        if model[dim][key].duplicated().any():
+            problems.append(f"{dim}.{key} has duplicates: the 'one' side of a relationship must be unique.")
+        missing = set(fact[fk]) - set(model[dim][key])
+        if missing:
+            problems.append(f"{len(missing)} fact_sales.{fk} values have no row in {dim}, e.g. {sorted(missing)[:3]}.")
+    return problems
+
+
+if __name__ == "__main__":
+    model = build_model()
+    MODEL.mkdir(exist_ok=True)
+    for name, df in model.items():
+        df.to_csv(MODEL / f"{name}.csv", index=False)
+        print(f"{name:13} {len(df):6,} rows  {len(df.columns):2} columns  -&gt; model/{name}.csv")
+    problems = check_keys(model)
+    print("\nKeys:", "✅ every dimension key is unique and every fact row finds its dimensions"
+          if not problems else "\n  ❌ " + "\n  ❌ ".join(problems))<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python build_model.py</code></pre>
+      <div class="you-should-see"><code>fact_sales 50,000 rows</code>, <code>dim_date 365</code>, <code>dim_product 20</code>, <code>dim_city 10</code>, <code>dim_customer 7,987</code>, and <code>Keys: ✅ every dimension key is unique and every fact row finds its dimensions</code>.</div>
+    </li>
+
+    <li><strong>Write the measures and the checker, and run the checker.</strong>
+      <pre data-file="measures.dax"><code><!--code:mini-06-sales-dashboard/measures.dax-->// measures.dax - the ShopNest sales measures. Create each one in Power BI Desktop:
+// Home &gt; New measure, paste ONE measure (name = expression), press Enter.
+// Put them all in the fact_sales table (or a "_Measures" table if you prefer).
+// check_model.py prints the numbers these should show, so you can test your work.
+
+Total Sales =
+SUM ( fact_sales[sales_inr] )
+
+Orders =
+COUNTROWS ( fact_sales )
+
+Delivered Sales =
+CALCULATE ( [Total Sales], fact_sales[status] = "Delivered" )
+
+Return Rate =
+DIVIDE (
+    CALCULATE ( [Orders], fact_sales[status] = "Returned" ),
+    [Orders]
+)
+
+Avg Order Value =
+DIVIDE ( [Total Sales], [Orders] )
+
+UPI Share =
+DIVIDE (
+    CALCULATE ( [Orders], fact_sales[payment_method] = "UPI" ),
+    [Orders]
+)
+
+// Time intelligence: needs dim_date marked as the date table
+// (Table view &gt; select dim_date &gt; Mark as date table &gt; column "date").
+Delivered Sales LM =
+CALCULATE ( [Delivered Sales], DATEADD ( dim_date[date], -1, MONTH ) )
+
+Delivered Sales MoM % =
+DIVIDE ( [Delivered Sales] - [Delivered Sales LM], [Delivered Sales LM] )<!--/code--></code></pre>
+      <pre data-file="check_model.py"><code class="lang-py"><!--code:mini-06-sales-dashboard/check_model.py-->"""
+check_model.py - the numbers your Power BI report should show, worked out in pandas.
+
+Build the report, then compare: if a card or a bar doesn't match, a relationship
+or a measure is wrong. This is how analysts test a dashboard.
+
+Run:  python check_model.py
+"""
+
+import pandas as pd
+
+from build_model import build_model
+
+
+def measures(fact: pd.DataFrame) -&gt; dict:
+    """The same definitions as measures.dax, one by one."""
+    orders = len(fact)
+    total = fact["sales_inr"].sum()
+    return {
+        "Total Sales": total,
+        "Orders": orders,
+        "Delivered Sales": fact.loc[fact["status"] == "Delivered", "sales_inr"].sum(),
+        "Return Rate": (fact["status"] == "Returned").sum() / orders if orders else None,
+        "Avg Order Value": total / orders if orders else None,
+        "UPI Share": (fact["payment_method"] == "UPI").sum() / orders if orders else None,
+    }
+
+
+def monthly(fact: pd.DataFrame) -&gt; pd.DataFrame:
+    """Delivered sales per month, last month's value, and the MoM % change."""
+    delivered = fact[fact["status"] == "Delivered"].copy()
+    delivered["year_month"] = delivered["order_date"].str[:7]
+    out = delivered.groupby("year_month")["sales_inr"].sum().rename("Delivered Sales").to_frame()
+    out["Delivered Sales LM"] = out["Delivered Sales"].shift(1)
+    out["Delivered Sales MoM %"] = (out["Delivered Sales"] - out["Delivered Sales LM"]) / out["Delivered Sales LM"]
+    return out.reset_index()
+
+
+def by(fact: pd.DataFrame, dim: pd.DataFrame, key: str, column: str) -&gt; pd.DataFrame:
+    """Slice the measures by a dimension column, the way a visual does."""
+    joined = fact.merge(dim[[key, column]], on=key, how="left")
+    rows = [{column: value, **measures(group)} for value, group in joined.groupby(column, observed=True)]
+    return pd.DataFrame(rows).sort_values("Total Sales", ascending=False)
+
+
+def fmt(name: str, value) -&gt; str:
+    if value is None or pd.isna(value):
+        return "(blank)"
+    if name in ("Return Rate", "UPI Share") or name.endswith("%"):
+        return f"{value:.2%}"
+    if name == "Orders":
+        return f"{value:,}"
+    return f"₹{value:,.0f}" if name != "Avg Order Value" else f"₹{value:,.2f}"
+
+
+if __name__ == "__main__":
+    model = build_model()
+    fact = model["fact_sales"]
+    print("Cards (no filters):")
+    for name, value in measures(fact).items():
+        print(f"  {name:16} {fmt(name, value)}")
+
+    print("\nBy category:")
+    for _, row in by(fact, model["dim_product"], "product_id", "category").iterrows():
+        print(f"  {row['category']:9} sales {fmt('Total Sales', row['Total Sales']):&gt;13}   "
+              f"return rate {fmt('Return Rate', row['Return Rate'])}")
+
+    print("\nBy region:")
+    for _, row in by(fact, model["dim_city"], "city", "region").iterrows():
+        print(f"  {row['region']:6} sales {fmt('Total Sales', row['Total Sales']):&gt;13}")
+
+    print("\nDelivered sales by month:")
+    for _, row in monthly(fact).iterrows():
+        print(f"  {row['year_month']}  {fmt('Total Sales', row['Delivered Sales']):&gt;12}   "
+              f"MoM {fmt('Delivered Sales MoM %', row['Delivered Sales MoM %'])}")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python check_model.py</code></pre>
+      <div class="you-should-see">Total Sales ₹78,358,677 · Orders 50,000 · Delivered Sales ₹62,462,375 · Return Rate 10.08% · Avg Order Value ₹1,567.17 · UPI Share 42.84%. Kitchen is the top category (₹23,333,665), North the top region (₹31,310,239). February's MoM is −11.99%, March's +14.65%. Keep this output open: it's your answer sheet.</div>
+    </li>
+
+    <li><strong>Load the tables into Power BI Desktop.</strong> Open Power BI Desktop → <b>Get data</b> → <b>Text/CSV</b> → <code>model/fact_sales.csv</code> → <b>Load</b>. Repeat for the four <code>dim_</code> files. Then open <b>Table view</b> and check the types: <code>fact_sales[order_date]</code> and <code>dim_date[date]</code> must be <b>Date</b>, <code>sales_inr</code> a whole number. Fix any column with <b>Column tools</b> → <b>Data type</b>.</li>
+
+    <li><strong>Build the star in Model view.</strong> Power BI may have guessed some relationships. Make sure there are exactly four, each <b>one-to-many (1:*)</b>, <b>single</b> direction, from the dimension to the fact:
+      <pre data-shell="Model view" data-nocopy><code>dim_date[date]              1 ──&gt; *  fact_sales[order_date]
+dim_product[product_id]     1 ──&gt; *  fact_sales[product_id]
+dim_city[city]              1 ──&gt; *  fact_sales[city]
+dim_customer[customer_id]   1 ──&gt; *  fact_sales[customer_id]</code></pre>
+      Drag a dimension column onto the matching fact column to create a missing one; double-click a line to check it. Then hide the four key columns in <code>fact_sales</code> (right-click → <b>Hide in report view</b>), so report builders slice by the dimensions.
+    </li>
+
+    <li><strong>Mark the date table.</strong> In Table view select <code>dim_date</code> → <b>Table tools</b> → <b>Mark as date table</b> → column <code>date</code>. Also select <code>dim_date[month]</code> → <b>Sort by column</b> → <code>month_number</code>, so months sort Jan, Feb, Mar instead of alphabetically.</li>
+
+    <li><strong>Create the measures.</strong> Select <code>fact_sales</code> → <b>New measure</b>, paste one measure from <code>measures.dax</code>, press <kbd>Enter</kbd>. Repeat for all eight. Format them: sales measures as <b>Currency</b> (₹) or whole numbers, <code>Return Rate</code>, <code>UPI Share</code> and <code>Delivered Sales MoM %</code> as <b>Percentage</b>.</li>
+
+    <li><strong>Build the report page and save it as <code>shopnest-sales.pbix</code>.</strong> Follow the “One question, one visual” table above: slicers along the top, five cards below them, then the line chart and three bar charts. Give each visual a title that answers a question (“Kitchen sells most”, not “Sum of sales by category”).
+      <div class="you-should-see">with no slicers selected, the cards match <code>check_model.py</code> exactly. Power BI may group the digits the Indian way (₹7,83,58,677): it's the same number. Add a table with <code>year_month</code>, Delivered Sales and Delivered Sales MoM %: January's MoM is blank (no December 2025), February −11.99%.</div>
+    </li>
+
+    <li><strong>Test it with filters.</strong> Select <b>Kitchen</b> in the category slicer, <b>South</b> in region, and March to May 2026. Then run the Streamlit twin with the same choices:
+      <pre data-file="app.py"><code class="lang-py"><!--code:mini-06-sales-dashboard/app.py-->"""
+app.py - a "twin" of the Power BI report, in Streamlit.
+
+Why a twin? Power BI Desktop runs only on Windows. This page shows the same
+measures from the same star schema, so Mac users can follow along, and
+everyone can check their Power BI numbers against it.
+
+Run:  streamlit run app.py
+"""
+
+import pandas as pd
+import streamlit as st
+
+from build_model import build_model
+from check_model import by, fmt, measures, monthly
+
+BLUE = "#257de0"  # one series per chart, so one colour
+
+st.set_page_config(page_title="ShopNest Sales Dashboard", page_icon="📊", layout="wide")
+st.title("📊 ShopNest Sales Dashboard")
+st.caption("Mini project 6 · the same star schema and measures as the Power BI report")
+
+
+@st.cache_data
+def load():
+    return build_model()
+
+
+try:
+    model = load()
+except FileNotFoundError as exc:
+    st.error(str(exc))
+    st.stop()
+
+fact = model["fact_sales"]
+product, city = model["dim_product"], model["dim_city"]
+months = sorted(fact["order_date"].str[:7].unique())
+
+# --- Slicers, in one row above the visuals --------------------------------------
+c1, c2, c3 = st.columns([2, 1, 1])
+start, end = c1.select_slider("Months", options=months, value=(months[0], months[-1]))
+categories = c2.multiselect("Category", sorted(product["category"].unique()))
+regions = c3.multiselect("Region", sorted(city["region"].unique()))
+
+# Filters on dimensions travel to the fact through the relationships
+sliced = fact
+if categories:
+    sliced = sliced[sliced["product_id"].isin(product.loc[product["category"].isin(categories), "product_id"])]
+if regions:
+    sliced = sliced[sliced["city"].isin(city.loc[city["region"].isin(regions), "city"])]
+in_range = sliced[sliced["order_date"].str[:7].between(start, end)]
+
+if in_range.empty:
+    st.warning("No sales for this selection.")
+    st.stop()
+
+# --- Cards ------------------------------------------------------------------------
+m = measures(in_range)
+trend = monthly(sliced)                       # all months, like DATEADD looking outside the slicer
+last = trend[trend["year_month"] == end]
+mom = last["Delivered Sales MoM %"].iloc[0] if not last.empty else None
+cards = st.columns(6)
+for col, name in zip(cards, ["Total Sales", "Delivered Sales", "Orders", "Avg Order Value", "Return Rate"]):
+    col.metric(name, fmt(name, m[name]))
+cards[5].metric(f"MoM % ({end})", fmt("Delivered Sales MoM %", mom))
+
+# --- Visuals ------------------------------------------------------------------------
+left, right = st.columns(2)
+with left:
+    st.markdown("**Delivered sales by month**")
+    shown = trend[trend["year_month"].between(start, end)]
+    st.line_chart(shown, x="year_month", y="Delivered Sales", color=BLUE,
+                  x_label="Month", y_label="Delivered sales (₹)")
+with right:
+    st.markdown("**Sales by category**")
+    cat = by(in_range, product, "product_id", "category")
+    st.bar_chart(cat, x="category", y="Total Sales", color=BLUE, horizontal=True,
+                 x_label="Sales (₹)", y_label="Category")
+
+left, right = st.columns(2)
+with left:
+    st.markdown("**Return rate by category**")
+    st.bar_chart(cat.sort_values("Return Rate", ascending=False), x="category", y="Return Rate",
+                 color=BLUE, horizontal=True, x_label="Return rate", y_label="Category")
+with right:
+    st.markdown("**Sales by region**")
+    reg = by(in_range, city, "city", "region")
+    st.bar_chart(reg, x="region", y="Total Sales", color=BLUE, horizontal=True,
+                 x_label="Sales (₹)", y_label="Region")
+
+with st.expander("See the numbers as a table"):
+    table = cat.copy()
+    for name in ["Total Sales", "Delivered Sales", "Avg Order Value", "Return Rate", "UPI Share"]:
+        table[name] = table[name].map(lambda v, n=name: fmt(n, v))
+    st.dataframe(table, width="stretch", hide_index=True)
+
+with st.expander("The model: one fact, four dimensions"):
+    st.dataframe(pd.DataFrame([{"table": n, "rows": len(df), "columns": ", ".join(df.columns)}
+                               for n, df in model.items()]), width="stretch", hide_index=True)<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">streamlit run app.py</code></pre>
+      <div class="you-should-see">in both: Total Sales ₹1,780,714 · Delivered Sales ₹1,418,790 · Orders 1,147 · Avg Order Value ₹1,552.50 · Return Rate 10.20%. May's MoM is −5.60%: the twin shows it on its last card; in Power BI, read May's row in the month table. (A MoM card in Power BI compares the whole Mar–May selection with Feb–Apr, which is a different question.)</div>
+    </li>
+
+    <li><strong>Publish and pin.</strong> In Desktop: <b>Home</b> → <b>Publish</b> → <b>My workspace</b> (sign in with your work or school account). Open the report in the service at <code>app.powerbi.com</code>, hover over the cards and the trend line, and select the pin icon → <b>New dashboard</b>, name <code>ShopNest Monday</code>.
+      <div class="you-should-see">the dashboard with your pinned tiles. Clicking a tile opens the report page it came from. Sharing it with Meera would need a Pro or trial licence for both of you; for your portfolio, screenshots are enough.</div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">days = pd.date_range(f"{min_year}-01-01",
+                     f"{max_year}-12-31", freq="D")</code></pre>
+      <div class="why"><p><strong>A complete date table.</strong> Every day of each year, including days with no orders. Time-intelligence functions shift dates (“the same period one month earlier”), and they need every date to exist to do that correctly.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">missing = set(fact[fk]) - set(model[dim][key])</code></pre>
+      <div class="why"><p><strong>Referential integrity for a report.</strong> A fact row whose product isn't in <code>dim_product</code> would land in a “(Blank)” bar, and totals by category would no longer add up to the grand total. The script refuses to call the model good until every key matches.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>Delivered Sales =
+CALCULATE ( [Total Sales],
+            fact_sales[status] = "Delivered" )</code></pre>
+      <div class="why"><p><strong><code>CALCULATE</code> changes the filter.</strong> It takes the current filters (say, Kitchen and March), adds “status is Delivered”, and evaluates <code>Total Sales</code> again. Most useful DAX is a <code>CALCULATE</code> with the right filter.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>Return Rate =
+DIVIDE ( CALCULATE ( [Orders], fact_sales[status] = "Returned" ),
+         [Orders] )</code></pre>
+      <div class="why"><p><strong>A ratio of two measures.</strong> <code>DIVIDE</code> returns blank instead of an error when the bottom is zero, which happens when slicers filter everything out. Never pre-calculate a rate per row and then average it: the average of ratios isn't the ratio of totals.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>Delivered Sales LM =
+CALCULATE ( [Delivered Sales],
+            DATEADD ( dim_date[date], -1, MONTH ) )</code></pre>
+      <div class="why"><p><strong>Time intelligence.</strong> <code>DATEADD</code> shifts the dates in the current filter one month back, even outside the slicer's selection. That's why the March-to-May selection still has an April for May to compare with, and why January (no December 2025) is blank.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">trend = monthly(sliced)   # all months
+last = trend[trend["year_month"] == end]</code></pre>
+      <div class="why"><p><strong>The twin copies DAX's behaviour.</strong> The month trend is computed before the month slicer is applied, just as <code>DATEADD</code> looks outside the selection, so both tools give the same MoM %.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · M6 Sales Dashboard <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me prepare a Power BI sales report. Explain each step.
+
+CONTEXT
+- Source: ../shopnest-data-shapes/data/raw/orders.csv (order_id, order_date, customer_id, city, product_id, category,
+  quantity, unit_price_inr, payment_method, status) and products.json (product_id, name, category, price_inr).
+
+TECH STACK
+- Python 3.11+, pandas, python-dotenv, Streamlit 1.50+. Power BI Desktop for the report.
+
+FILES TO CREATE
+- build_model.py: write model/fact_sales.csv (with sales_inr = quantity * unit_price_inr), dim_date.csv (every day of
+  each year, with year, quarter, month_number, month, year_month, weekday, is_weekend), dim_product.csv, dim_city.csv
+  (city, state, region for the 10 cities), dim_customer.csv (first order, order count, segment); check_keys() verifying
+  every dimension key is unique and every fact key exists in its dimension
+- measures.dax: Total Sales, Orders, Delivered Sales, Return Rate, Avg Order Value, UPI Share, Delivered Sales LM
+  (DATEADD -1 MONTH), Delivered Sales MoM % — DIVIDE everywhere
+- check_model.py: the same measures in pandas, by category, by region and by month, printed as an answer sheet
+- app.py: a Streamlit twin with three slicers in one row, cards, a line chart and bar charts (one colour, no dual axes)
+
+DEFINITION OF DONE
+1. build_model.py reports all keys valid.
+2. check_model.py and the Streamlit twin agree for the same filters.
+3. Write me the Power BI Desktop steps for relationships, the date table and the report page.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it make relationships bi-directional? Average a per-row ratio instead of dividing totals? Build the date table only from dates that have orders, leaving gaps?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python build_model.py</code></td><td>50,000 / 365 / 20 / 10 / 7,987 rows; keys ✅</td></tr>
+        <tr><td>Cards, no filters</td><td>₹78,358,677 · ₹62,462,375 · 50,000 · ₹1,567.17 · 10.08%</td></tr>
+        <tr><td>Category bars</td><td>Kitchen, Bedroom, Dining, Cleaning, Decor (in that order)</td></tr>
+        <tr><td>Region bars</td><td>North, South, West, East</td></tr>
+        <tr><td>MoM % by month</td><td>Jan blank · Feb −11.99% · Mar 14.65% · Dec −0.31%</td></tr>
+        <tr><td>Kitchen + South, Mar–May 2026</td><td>₹1,780,714 · 1,147 orders · 10.20% returns</td></tr>
+        <tr><td>Click a category bar</td><td>Every other visual filters to that category (cross-filtering)</td></tr>
+        <tr><td>Model view</td><td>4 relationships, all 1:* and single direction</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary>Every bar shows the same value</summary><p>The visual's field has no relationship path to the fact. Check Model view: the dimension must be joined on the right column, 1:* towards <code>fact_sales</code>.</p></details>
+  <details class="fix"><summary>A “(Blank)” bar appears</summary><p>Some fact keys don't exist in the dimension, often a type mismatch (text vs number) or extra spaces. Rerun <code>build_model.py</code>, check the types, and refresh.</p></details>
+  <details class="fix"><summary><code>Delivered Sales LM</code> is blank everywhere</summary><p>The date table isn't marked, or <code>order_date</code> is text, not Date, so the relationship to <code>dim_date[date]</code> doesn't match. Fix the types (step 5) and mark the date table (step 7).</p></details>
+  <details class="fix"><summary>Months sort Apr, Aug, Dec…</summary><p>Sort <code>dim_date[month]</code> by <code>month_number</code> (step 7), or use <code>year_month</code>, which sorts correctly as text.</p></details>
+  <details class="fix"><summary>Totals are higher than <code>check_model.py</code></summary><p>A relationship is many-to-many or bi-directional, or a CSV was loaded twice. There should be exactly five tables and four 1:* relationships.</p></details>
+  <details class="fix"><summary><code>Can't find M1's orders.csv</code></summary><p>Run <code>python make_data.py</code> in M1, or set <code>SOURCE_DIR</code> in <code>.env</code>.</p></details>
+  <details class="fix"><summary>Publish asks for an account I don't have</summary><p>The Power BI service needs a work or school account (<a href="../setup/accounts.html">S1</a>). A personal Outlook or Gmail address won't work. Your <code>.pbix</code> and screenshots are still a complete portfolio piece.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>In a star schema, which table holds the numbers you add up?</summary><p>The <strong>fact table</strong>. Dimensions hold the descriptive attributes you filter and group by.</p></details>
+  <details class="check"><summary>What's the difference between a measure and a calculated column?</summary><p>A <strong>measure</strong> is calculated at query time for the current filters and isn't stored. A <strong>calculated column</strong> is computed once for each row when the data refreshes and is stored in the model.</p></details>
+  <details class="check"><summary>What's the difference between a Power BI report and a dashboard?</summary><p>A <strong>report</strong> has one or more interactive pages built on one semantic model, made in Desktop or the service. A <strong>dashboard</strong> is a single page of tiles pinned from one or more reports, made only in the service.</p></details>
+  <details class="check"><summary>Which visual best shows a trend over 12 months?</summary><p>A <strong>line chart</strong>, with time on the x-axis.</p></details>
+  <details class="check"><summary>Why mark a date table?</summary><p>So DAX time-intelligence functions (<code>DATEADD</code>, <code>TOTALYTD</code>, <code>SAMEPERIODLASTYEAR</code>) know which column holds the dates and can rely on a complete calendar.</p></details>
+  <details class="check"><summary>Is this report an analytical or a transactional workload?</summary><p><strong>Analytical</strong>: it reads many rows, few columns, and aggregates them. Compare M2's enrolment inserts, which are transactional.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li>No Azure resources were created. <code>model/</code> can be deleted; <code>python build_model.py</code> recreates it.</li>
+    <li>Keep the report in your workspace for your portfolio. Delete test dashboards you don't need.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/mini-06-sales-dashboard/</code>, with “What I learned” in your own words.</li>
+    <li><strong>Screenshots</strong>: the report page and Model view (the star). Save as <code>docs/screenshot.png</code> and <code>docs/model.png</code>.</li>
+    <li><strong>Commit the <code>.pbix</code></strong> if it's under a few MB (it contains only generated data). Publish with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>shopnest-sales-dashboard</code>.</li>
+    <li><strong>Topics</strong>: <code>power-bi</code> <code>dax</code> <code>star-schema</code> <code>data-modeling</code> <code>pandas</code> <code>dp-900</code> <code>pl-300</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Built a Power BI sales report on 50,000 e-commerce order lines: modelled a star schema with a marked date table, wrote DAX measures for delivered sales, return rate, average order value and month-on-month growth, and validated every figure against independently computed expected values before publishing to the Power BI service.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>“Two reports, two different totals: that's how a team stops trusting its data. So before I published my first Power BI report, I computed every number separately in Python and checked them all. Star schema, 8 DAX measures, one page that answers the Monday questions. Code and model: [GitHub link] #BuildShipGetHired #RRSkillverse #PowerBI #DP900”</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>A customer segment slicer</h4><p>Add <code>dim_customer[segment]</code> as a slicer. Do Loyal customers return less?</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Year to date</h4><p>Add <code>Sales YTD = TOTALYTD([Delivered Sales], dim_date[date])</code> and show it as a line next to monthly sales, on a second chart, not a second axis.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Row-level security</h4><p>Create a role per region with a DAX filter on <code>dim_city[region]</code>, and test it with <b>View as</b>. PL-300 asks about this.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Read from the lake</h4><p>Point Power BI at M4's <code>lake</code> container instead of local CSVs, and schedule a refresh in the service.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Drill-through to orders</h4><p>Add a detail page that lists the orders behind any bar, opened by right-click → <b>Drill through</b>.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Performance analyzer</h4><p>Generate 5 million rows, then use <b>Performance analyzer</b> to find the slowest visual, and fix it.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">You've finished the DP-900 core</span>
+    M1 to M6 cover every DP-900 skill area. Check yourself against the <a href="../start/dp900-map.html">DP-900 map</a> and the self-checks in <a href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/" target="_blank" rel="noopener">Data, Decoded</a>. Next come the minor projects: <strong>N1 · Sales Pipeline</strong> automates what you did by hand here, with Azure Data Factory moving data from the lake into a model, every day.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

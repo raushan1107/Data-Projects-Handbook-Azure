@@ -28,7 +28,7 @@ Every project solves a problem for one of three clients: **BrightPath Institute*
 | Release | Contents | Status |
 |---|---|---|
 | 1 | Start here (incl. DP-900 map), Setup S0–S5, M1 Data Shapes Explorer, M2 Enrolment Database | ✅ Released |
-| 2 | M3–M6 (Azure SQL, Storage, Cosmos DB, Power BI): completes the DP-900 core | Planned |
+| 2 | M3–M6 (Azure SQL, Storage, Cosmos DB, Power BI): completes the DP-900 core | ✅ Released |
 | 3 | N1–N4 | Planned |
 | 4 | P1–P2 | Planned |
 
