@@ -35,14 +35,14 @@
       { id: "mini-06", tag: "M6", title: "Sales Dashboard (Power BI)", href: "projects/mini-06-sales-dashboard.html", status: "live" }
     ]},
     { group: "Minor projects (about a day)", items: [
-      { id: "minor-01", tag: "N1", title: "Daily Sales Pipeline (Data Factory)", href: "projects/minor-01-sales-pipeline.html", status: "soon" },
-      { id: "minor-02", tag: "N2", title: "Student Lakehouse (Fabric)", href: "projects/minor-02-student-lakehouse.html", status: "soon" },
-      { id: "minor-03", tag: "N3", title: "Live Orders Monitor (real-time)", href: "projects/minor-03-live-orders.html", status: "soon" },
-      { id: "minor-04", tag: "N4", title: "Careers Data Vault (security)", href: "projects/minor-04-data-vault.html", status: "soon" }
+      { id: "minor-01", tag: "N1", title: "Daily Sales Pipeline (Data Factory)", href: "projects/minor-01-sales-pipeline.html", status: "live" },
+      { id: "minor-02", tag: "N2", title: "Student Lakehouse (Fabric)", href: "projects/minor-02-student-lakehouse.html", status: "live" },
+      { id: "minor-03", tag: "N3", title: "Live Orders Monitor (real-time)", href: "projects/minor-03-live-orders.html", status: "live" },
+      { id: "minor-04", tag: "N4", title: "Careers Data Vault (security)", href: "projects/minor-04-data-vault.html", status: "live" }
     ]},
     { group: "Major projects (3–5 days)", items: [
-      { id: "major-01", tag: "P1", title: "ShopNest Analytics Platform", href: "projects/major-01-analytics-platform.html", status: "soon" },
-      { id: "major-02", tag: "P2", title: "BrightPath Student Success Hub", href: "projects/major-02-student-success.html", status: "soon" }
+      { id: "major-01", tag: "P1", title: "ShopNest Analytics Platform", href: "projects/major-01-analytics-platform.html", status: "live" },
+      { id: "major-02", tag: "P2", title: "BrightPath Student Success Hub", href: "projects/major-02-student-success.html", status: "live" }
     ]}
   ];
 

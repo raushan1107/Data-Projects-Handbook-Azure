@@ -1,0 +1,23 @@
+// measures.dax - the measures of the sm_success_hub semantic model (tables: student_risk, student_risk_history, dim_mentor).
+// Relationships: dim_mentor[mentor_id] 1 -> * student_risk[mentor_id], and 1 -> * student_risk_history[mentor_id].
+
+Students =
+COUNTROWS ( student_risk )
+
+High Risk =
+CALCULATE ( [Students], student_risk[risk_level] = "High" )
+
+Needs Attention =
+CALCULATE ( [Students], student_risk[risk_level] IN { "High", "Medium" } )
+
+Not Yet Contacted =
+CALCULATE ( [Needs Attention], ISBLANK ( student_risk[last_contact_on] ) )
+
+Contacted % =
+DIVIDE ( [Needs Attention] - [Not Yet Contacted], [Needs Attention] )
+
+Avg Attendance 2w =
+AVERAGE ( student_risk[attendance_2w_pct] )
+
+High Risk Over Time =
+CALCULATE ( COUNTROWS ( student_risk_history ), student_risk_history[risk_level] = "High" )

@@ -1,0 +1,66 @@
+// queries.kql - ask the live orders table questions in KQL (Kusto Query Language).
+// Paste one query at a time into a KQL queryset, or use them as Real-Time Dashboard tiles.
+// The table is the one your eventstream writes to: orders_live.
+// todatetime() makes sure event_time is a datetime even if it arrived as text.
+
+// 1. Is anything arriving? The ten newest events
+orders_live
+| extend t = todatetime(event_time)
+| top 10 by t desc
+
+// 2. Orders per minute (tile: line chart). The flash sale is the hump in minutes 5-7.
+orders_live
+| extend t = todatetime(event_time)
+| where t > ago(30m)
+| summarize orders = count() by minute = bin(t, 1m)
+| render timechart
+
+// 3. Payment failure rate per minute, UPI against the rest (tile: line chart)
+orders_live
+| extend t = todatetime(event_time)
+| where t > ago(30m)
+| summarize failure_pct = round(100.0 * countif(status == "payment_failed") / count(), 1)
+    by minute = bin(t, 1m), method = iff(payment_method == "UPI", "UPI", "Other")
+| render timechart
+
+// 4. Alerts: the same two rules as local_twin.py (tile: table)
+let per_minute = orders_live
+    | extend t = todatetime(event_time)
+    | where t > ago(30m)
+    | summarize orders = count(), failed = countif(status == "payment_failed") by minute = bin(t, 1m);
+let median_orders = toscalar(per_minute | summarize percentile(orders, 50));
+per_minute
+| extend failure_rate = round(1.0 * failed / orders, 2)
+| extend alert = case(orders > 2 * median_orders, "ORDER SPIKE",
+                      orders >= 30 and failure_rate > 0.20, "PAYMENT FAILURES", "")
+| where alert != ""
+| order by minute asc
+
+// 5. Let KQL find the odd minutes for you (built-in anomaly detection)
+orders_live
+| extend t = todatetime(event_time)
+| where t > ago(30m)
+| make-series orders = count() default = 0 on t step 1m
+| extend anomalies = series_decompose_anomalies(orders, 1.5)
+| render anomalychart with (anomalycolumns = anomalies)
+
+// 6. Sales in the last 5 minutes by category (tile: bar chart)
+orders_live
+| extend t = todatetime(event_time)
+| where t > ago(5m) and status == "placed"
+| summarize sales_inr = sum(toint(amount_inr)) by category
+| order by sales_inr desc
+
+// 7. Top cities in the last 5 minutes (tile: table)
+orders_live
+| extend t = todatetime(event_time)
+| where t > ago(5m)
+| summarize orders = count(), failed = countif(status == "payment_failed") by city
+| top 5 by orders
+
+// 8. How "real-time" is real time? Seconds between the order and its arrival in the table
+orders_live
+| extend t = todatetime(event_time)
+| where t > ago(30m)
+| extend delay_s = (ingestion_time() - t) / 1s
+| summarize avg_delay_s = round(avg(delay_s), 1), p95_delay_s = round(percentile(delay_s, 95), 1)

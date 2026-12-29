@@ -1,0 +1,15 @@
+// roles.dax - row-level security for sm_shopnest.
+// Web modelling: Manage roles > New > name it "Region manager", then paste each rule
+// into its table with "Switch to DAX editor".
+
+// Table: dim_region
+// Keep the regions listed for whoever is signed in. The filter flows on to dim_city, fact_sales and fact_target.
+dim_region[region]
+    IN SELECTCOLUMNS (
+        FILTER ( sec_region_manager, sec_region_manager[manager_email] = LOWER ( USERPRINCIPALNAME () ) ),
+        "region", sec_region_manager[region]
+    )
+
+// Table: sec_region_manager
+// Nobody can list the other managers.
+sec_region_manager[manager_email] = LOWER ( USERPRINCIPALNAME () )

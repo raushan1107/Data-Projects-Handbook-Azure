@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N2 · Student Lakehouse · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Build a Microsoft Fabric lakehouse for BrightPath: upload raw CSV and JSON as bronze, clean them into Delta tables with PySpark (silver), build gold tables that flag students at risk, query them through the SQL analytics endpoint and write to a Fabric Warehouse. DP-900 analytics: lakehouse, warehouse, Spark, Fabric and Databricks.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="minor-02">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Minor project · N2</p>
+  <h1>Student Lakehouse (Fabric)</h1>
+  <p class="lead">BrightPath's records come from three systems in three shapes: a student list, attendance registers, and assessment results as nested JSON. In this project you bring three months of them into a <strong>Microsoft Fabric lakehouse</strong>, clean them with <strong>PySpark</strong> through <strong>bronze, silver and gold</strong> layers, and answer the question the counsellors care about: <em>which students need help, and why?</em></p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>3 hours</span></div>
+    <div><b>Level</b><span>Intermediate</span></div>
+    <div><b>Azure cost</b><span>₹0 (Fabric trial)</span></div>
+    <div><b>Industry</b><span>Education</span></div>
+    <div><b>Role</b><span>Data engineer · analytics engineer</span></div>
+    <div><b>DP-900</b><span>Analytics: lakehouse, warehouse, Spark</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Dr. Meenakshi Rao, Director, BrightPath Institute</span>
+    "By the time a counsellor hears that a student is struggling, the student has usually stopped coming. The signs were there for weeks: missed classes, a quiz not submitted, a low project score. But attendance is in one system, assessments in another, and nobody joins them up. I want one list every week: who's at risk, in which course, and whether it's attendance, scores, or both."
+  </div>
+  <p><strong>Raushan's note:</strong> "M2 and M3 held BrightPath's enrolments in a relational database, which is perfect for one row per enrolment. Three months of registers and JSON documents are a different job: lots of files, different shapes, and history you want to keep exactly as it arrived. That's what a lakehouse is for. Keep the raw files (bronze), make a clean copy (silver), and build the tables people actually ask questions of (gold)."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>A <strong>Fabric workspace</strong> on the free trial, with a <strong>lakehouse</strong></li>
+        <li>A <strong>bronze</strong> zone: CSV and JSON-lines files, exactly as received</li>
+        <li>A <strong>PySpark notebook</strong> that cleans them into <strong>Delta</strong> tables (<strong>silver</strong>): trimming, casing, de-duplication, flag normalisation, removing unknown students, flattening nested JSON, keeping the latest resubmission</li>
+        <li><strong>Gold</strong> tables: attendance by course and month, and one row per student with an <strong>at-risk flag and reason</strong></li>
+        <li><strong>Delta time travel</strong>: every overwrite is a new version you can read back</li>
+        <li>T-SQL on the <strong>SQL analytics endpoint</strong> (read-only) and a view for counsellors</li>
+        <li>A <strong>Fabric Warehouse</strong> that writes an intervention plan from the lakehouse with a cross-database query and CTAS</li>
+        <li>An <strong>answer sheet</strong> in pandas that the notebook must match</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I built a medallion lakehouse in Microsoft Fabric for a training institute. Raw attendance CSVs and nested JSON assessment results landed in a bronze zone unchanged. A PySpark notebook cleaned them into Delta tables: normalising six spellings of 'present', removing duplicate students and records for unknown students, flattening the JSON and keeping only the latest resubmission with a window function. Gold tables joined attendance and scores into one row per student with an at-risk flag and the reason. Counsellors query it with T-SQL through the SQL analytics endpoint, and a Fabric Warehouse holds the intervention plan they update. I checked every number against an independent pandas implementation."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#lakehouse" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Data lakes and the lakehouse</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#warehouse" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Data warehouses</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#fabric" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Microsoft Fabric</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#databricks-synapse" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Azure Databricks and Synapse</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/01-what-is-data.html#formats" target="_blank" rel="noopener"><b>Data, Decoded · Ch 01</b>File formats: CSV, JSON, Parquet</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/examine-components-of-modern-data-warehouse/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore fundamentals of large-scale analytics</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>What is a lakehouse in Microsoft Fabric?</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/onelake/onelake-medallion-lakehouse-architecture" target="_blank" rel="noopener"><b>Microsoft Learn</b>Medallion lakehouse architecture</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/fundamentals/fabric-trial" target="_blank" rel="noopener"><b>Microsoft Learn</b>Fabric trial capacity</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: N2 build-along</a>
+  </div>
+
+  <h3>Lake, warehouse, lakehouse</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Data lake</th><th>Data warehouse</th><th>Lakehouse</th></tr></thead>
+      <tbody>
+        <tr><td>Stores</td><td>Files of any shape</td><td>Tables with a fixed schema</td><td>Files <em>and</em> tables, on the same storage</td></tr>
+        <tr><td>Schema</td><td>On read: decided when you query</td><td>On write: decided before loading</td><td>Both: raw files on read, Delta tables on write</td></tr>
+        <tr><td>Main language</td><td>Spark, Python</td><td>SQL</td><td>Spark for engineering, SQL for querying</td></tr>
+        <tr><td>Good at</td><td>Cheap storage of everything</td><td>Fast, governed reporting</td><td>One copy of the data serving both</td></tr>
+        <tr><td>In this project</td><td><code>Files/bronze/</code></td><td><code>brightpath_wh</code></td><td><code>brightpath_lakehouse</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Bronze, silver, gold</h3>
+  <div class="grid">
+    <div class="card"><h4>🥉 Bronze</h4><p>Raw, exactly as received. Never edited, so you can always rebuild everything after it from here.</p></div>
+    <div class="card"><h4>🥈 Silver</h4><p>Cleaned and typed: one row per real thing, consistent values, bad records removed. Still detailed.</p></div>
+    <div class="card"><h4>🥇 Gold</h4><p>Shaped for a question: aggregated, joined, named in business terms. What reports and people read.</p></div>
+  </div>
+
+  <h3>Where Azure Databricks fits</h3>
+  <div class="callout concept">
+    <span class="title">Fabric or Databricks?</span>
+    Both run <strong>Apache Spark</strong> notebooks over <strong>Delta Lake</strong> tables, so the PySpark in this project runs on either with small changes (paths and table names). <strong>Azure Databricks</strong> is a Spark-first platform you add to an Azure subscription: you manage clusters, and it's strong for large-scale data engineering and machine learning. <strong>Microsoft Fabric</strong> is a SaaS platform where the lakehouse, warehouse, pipelines, real-time analytics and Power BI share one store (<strong>OneLake</strong>) and one capacity; there are no clusters to manage. <strong>Azure Synapse Analytics</strong> was the earlier combined service, and Fabric is now Microsoft's direction. DP-900 asks you to recognise all three and what each is for.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Microsoft Fabric</strong> (trial capacity)</td><td>Workspace, lakehouse, notebook, warehouse</td><td>Free for 60 days, nothing to install, and the platform DP-600 and DP-700 build on</td></tr>
+        <tr><td><strong>Lakehouse</strong> + <strong>OneLake</strong></td><td>Bronze files and Delta tables</td><td>One copy of the data that Spark, SQL and Power BI all read</td></tr>
+        <tr><td><strong>PySpark</strong> in a Fabric notebook</td><td>Bronze → silver → gold</td><td>Spark is the standard engine for big-data cleaning, and Fabric starts a session in seconds</td></tr>
+        <tr><td><strong>Delta Lake</strong></td><td>Table format</td><td>Parquet files plus a transaction log: updates, history and time travel</td></tr>
+        <tr><td><strong>SQL analytics endpoint</strong> and <strong>Warehouse</strong></td><td>T-SQL over the tables; writes to a warehouse</td><td>SQL users don't need to learn Spark</td></tr>
+        <tr><td><strong>pandas</strong> on your laptop</td><td>The answer sheet</td><td>Same rules, different engine: if both agree, the logic is right</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>Python 3.11+ and VS Code (<a href="../setup/tools.html">S2</a>).</li>
+    <li>A <strong>work or school account</strong> for Fabric (<a href="../setup/accounts.html">S1</a>). Only have a personal email? Step 1 shows how to make one in your own Azure tenant.</li>
+    <li>You've read <a href="../setup/costs.html">S4</a>: the Fabric trial lasts 60 days and can't be extended. Start it when you're ready to do N2 and N3 close together.</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">How this release was tested</span>
+    The handbook's rule is to test without creating cloud resources, and Spark itself needs Java, which wasn't available. So the notebook's code ran cell by cell on <strong>SQLFrame</strong>, a library that runs PySpark DataFrame code on the DuckDB engine. Every silver and gold table matched the pandas answer sheet <strong>exactly</strong>: 240 students, the same 50 at risk with the same reasons, and the same percentages to one decimal place. Only the Delta-specific parts (<code>format("delta")</code>, <code>DESCRIBE HISTORY</code>) were left out, because they need real Spark. The endpoint and warehouse queries passed SQL Server's parser, except the CTAS statement, which is Fabric-only syntax. <strong>Not run</strong>: anything in Fabric. The portal steps follow Microsoft's documentation, December 2026.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow BrightPath's records from raw files to the counsellors' list.">
+    <svg viewBox="0 0 920 420" role="img" aria-label="Architecture: raw files uploaded to the lakehouse bronze folder, a notebook builds silver and gold Delta tables, the SQL analytics endpoint and a warehouse query them">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="180" height="380" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="205" y="20" width="705" height="380" rx="14"/><text class="zone-label" x="221" y="42">Fabric workspace rrdata-&lt;yourname&gt; · OneLake</text>
+
+      <g class="node local" id="b-make"><rect x="25" y="70" width="150" height="70" rx="12"/><text x="100" y="98" text-anchor="middle">🧪 make_history</text><text class="sub" x="100" y="118" text-anchor="middle">CSV · JSON lines</text></g>
+      <g class="node local" id="b-exp"><rect x="25" y="300" width="150" height="70" rx="12"/><text x="100" y="328" text-anchor="middle">🐼 expected.py</text><text class="sub" x="100" y="348" text-anchor="middle">the answer sheet</text></g>
+
+      <g class="node azure" id="b-bronze"><rect x="225" y="70" width="170" height="110" rx="12"/><text x="310" y="96" text-anchor="middle">🥉 Files/bronze/</text><text class="sub" x="310" y="118" text-anchor="middle">courses.csv · students.csv</text><text class="sub" x="310" y="136" text-anchor="middle">attendance/*.csv</text><text class="sub" x="310" y="154" text-anchor="middle">assessments.jsonl</text></g>
+      <g class="node azure" id="b-nb"><rect x="225" y="225" width="170" height="70" rx="12"/><text x="310" y="252" text-anchor="middle">📓 notebook</text><text class="sub" x="310" y="272" text-anchor="middle">PySpark · 8 cells</text></g>
+      <g class="node azure" id="b-silver"><rect x="420" y="70" width="210" height="110" rx="12"/><text x="525" y="96" text-anchor="middle">🥈 silver (Delta)</text><text class="sub" x="525" y="118" text-anchor="middle">silver_students · silver_courses</text><text class="sub" x="525" y="136" text-anchor="middle">silver_attendance</text><text class="sub" x="525" y="154" text-anchor="middle">silver_assessments</text></g>
+      <g class="node azure" id="b-gold"><rect x="420" y="225" width="210" height="70" rx="12"/><text x="525" y="252" text-anchor="middle">🥇 gold (Delta)</text><text class="sub" x="525" y="272" text-anchor="middle">attendance_monthly · student_progress</text></g>
+      <g class="node azure" id="b-ep"><rect x="655" y="70" width="235" height="80" rx="12"/><text x="772" y="98" text-anchor="middle">🔍 SQL analytics endpoint</text><text class="sub" x="772" y="118" text-anchor="middle">read-only T-SQL · views</text><text class="sub" x="772" y="135" text-anchor="middle">no copy of the data</text></g>
+      <g class="node azure" id="b-wh"><rect x="655" y="225" width="235" height="80" rx="12"/><text x="772" y="252" text-anchor="middle">🏛️ Warehouse brightpath_wh</text><text class="sub" x="772" y="272" text-anchor="middle">intervention_plan (writes)</text><text class="sub" x="772" y="289" text-anchor="middle">cross-database · CTAS</text></g>
+      <g class="node" id="b-people"><rect x="655" y="330" width="235" height="55" rx="12"/><text x="772" y="354" text-anchor="middle">👩‍🏫 counsellors</text><text class="sub" x="772" y="372" text-anchor="middle">"who needs a call this week?"</text></g>
+
+      <path class="link" id="bl-up" d="M175,105 L225,115"/>
+      <path class="link" id="bl-bn" d="M310,180 L310,225"/>
+      <path class="link" id="bl-ns" d="M395,250 C410,250 405,140 420,130"/>
+      <path class="link" id="bl-ng" d="M395,262 L420,262"/>
+      <path class="link" id="bl-se" d="M630,110 L655,110"/>
+      <path class="link" id="bl-ge" d="M630,250 C645,250 640,140 655,135"/>
+      <path class="link" id="bl-gw" d="M630,270 L655,270"/>
+      <path class="link" id="bl-wp" d="M772,305 L772,330"/>
+      <path class="link" id="bl-ex" d="M175,335 C300,380 450,360 525,295"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["b-make","bl-up","b-bronze"],"text":"Three months of exports land in the lakehouse's <b>Files/bronze</b> folder <b>exactly as received</b>: CSV registers, a student list with duplicates, and JSON lines with a nested <b>grader</b> object."},
+        {"on":["b-bronze","bl-bn","b-nb","bl-ns","b-silver"],"text":"A <b>PySpark notebook</b> reads every file and writes <b>silver</b> Delta tables: one row per real student, 'present' as true or false, records for unknown students removed, the JSON flattened, and only the latest resubmission kept."},
+        {"on":["b-nb","bl-ng","b-gold"],"text":"It then builds <b>gold</b>: attendance by course and month, and one row per student with attendance %, average score %, missing submissions, and an <b>at-risk flag with the reason</b>."},
+        {"on":["b-silver","bl-se","b-ep","b-gold","bl-ge"],"text":"Every Delta table appears in the <b>SQL analytics endpoint</b> automatically. SQL users query it with T-SQL and create views, but they <b>can't change data</b> there."},
+        {"on":["b-gold","bl-gw","b-wh"],"text":"The <b>Warehouse</b> is where T-SQL writes. It reads the gold table with a <b>three-part name</b> and fills an intervention plan that counsellors update."},
+        {"on":["b-wh","bl-wp","b-people"],"text":"Counsellors get their weekly list: who's at risk, in which course, and why."},
+        {"on":["b-exp","bl-ex","b-gold"],"text":"On your laptop, <b>expected.py</b> applies the same rules with pandas. If the gold numbers match it, the logic is right."}
+      ]
+    </script>
+    <figcaption>N2 architecture. Green: your code. Blue: Fabric.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Store</td><td><strong>Lakehouse</strong></td><td>A warehouse only; Azure SQL</td><td>The inputs are files of different shapes, and bronze must keep them as they are. A lakehouse holds files and tables together. The warehouse is still used, for what it's best at: T-SQL writes.</td></tr>
+        <tr><td>Engine</td><td><strong>PySpark notebook</strong></td><td>Dataflow Gen2 (low-code); T-SQL</td><td>Nested JSON, window functions and many files are natural in Spark, and the code is reviewable in Git. Dataflow Gen2 is a fine low-code choice for simpler shapes.</td></tr>
+        <tr><td>Table names</td><td><strong>Flat</strong>: <code>silver_students</code>, <code>gold_student_progress</code></td><td>Schemas <code>silver.students</code></td><td>Flat names work whether or not your lakehouse has schemas enabled. With many tables, separate schemas (or separate lakehouses per layer) are tidier.</td></tr>
+        <tr><td>Writes</td><td><strong>Overwrite</strong> each run</td><td>MERGE (incremental)</td><td>Three months is small, so rebuilding is simplest and always correct. Delta keeps the old versions. At scale you'd MERGE only new days, as in N1.</td></tr>
+        <tr><td>Risk rule</td><td>Attendance &lt; 75% <strong>or</strong> average score &lt; 50%</td><td>A machine-learning model</td><td>A rule a counsellor can explain to a student. A model is a "take it further" once there's history of who actually dropped out.</td></tr>
+        <tr><td>Getting files in</td><td><strong>Upload</strong> in the browser</td><td>A OneLake shortcut to the M4 lake; a pipeline</td><td>The simplest path to learn the layers. A shortcut reads M4's lake in place without copying, a great next step.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>brightpath-student-lakehouse/
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt          ← pandas only: Spark lives in Fabric
+├── make_history.py           ← 3 months of raw exports → data/bronze/
+├── expected.py               ← the answer sheet (pandas)
+├── notebooks/
+│   └── bronze_to_gold.py     ← paste into a Fabric notebook, one cell at a time
+└── sql/
+    ├── endpoint_queries.sql  ← T-SQL on the SQL analytics endpoint (read-only)
+    └── warehouse.sql         ← T-SQL in the warehouse (writes, CTAS)</code></pre>
+
+  <ol class="steps">
+    <li><strong>Get a Fabric sign-in, and start the trial.</strong>
+      <p><em>With a work or school account:</em> go to <a href="https://app.fabric.microsoft.com" target="_blank" rel="noopener">app.fabric.microsoft.com</a> and sign in.</p>
+      <p><em>With only a personal email:</em> create a user in the Microsoft Entra tenant that came with your Azure subscription. Portal → <b>Microsoft Entra ID</b> → <b>Users</b> → <b>New user</b> → <b>Create new user</b>: user principal name <code>fabric</code> @ your <code>….onmicrosoft.com</code> domain, any display name, copy the auto-generated password → <b>Create</b>. Sign in to Fabric with that user in a private browser window, and set a new password when asked.</p>
+      <p>Then: select your account picture (top right) → <b>Start trial</b> (or <b>Free trial</b>) → choose a region close to you → <b>Activate</b>.</p>
+      <div class="you-should-see">a message that your trial capacity is ready. Your account manager now shows <b>Trial status</b> with about 60 days left. Microsoft gives trial capacity when it's available; if <b>Start trial</b> is missing, your organisation may have turned it off, and the personal-tenant route above is the way round it.</div>
+    </li>
+
+    <li><strong>Create the workspace and the lakehouse.</strong> <b>Workspaces</b> → <b>+ New workspace</b> → name <code>rrdata-&lt;yourname&gt;</code> → <b>Advanced</b> → license mode <b>Trial</b> → <b>Apply</b>. In the workspace: <b>+ New item</b> → <b>Lakehouse</b> → name <code>brightpath_lakehouse</code> → <b>Create</b>. Leave <b>Lakehouse schemas</b> as it is (on).
+      <div class="you-should-see">the lakehouse explorer with two folders: <b>Tables</b> (managed Delta tables) and <b>Files</b> (anything else). In the workspace list there's a second item with the same name: its <b>SQL analytics endpoint</b>, created for you.</div>
+    </li>
+
+    <li><strong>Make three months of raw exports, and the answer sheet.</strong> On your laptop, in a new folder <code>brightpath-student-lakehouse</code>:
+      <pre data-file="requirements.txt"><code><!--code:minor-02-student-lakehouse/requirements.txt--># Only for the laptop side (make_history.py, expected.py). The notebook runs in Fabric, where Spark is built in.
+pandas&gt;=2.2,&lt;3<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:minor-02-student-lakehouse/.gitignore--># Secrets and settings - never commit
+.env
+
+# Generated by make_history.py (rebuild any time)
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file="make_history.py"><code class="lang-py"><!--code:minor-02-student-lakehouse/make_history.py-->"""
+make_history.py - three months of BrightPath class records, as the systems export them.
+
+Run:  python make_history.py   -&gt;  data/bronze/
+  courses.csv                      6 courses
+  students.csv                     240 students (with duplicates and messy cities/emails)
+  attendance/attendance_2027-01.csv, -02, -03   one row per student per class session
+                                   ("present" written six different ways, a few unknown students)
+  assessments.jsonl                one JSON document per submission (missing scores, impossible
+                                   scores, and resubmissions)
+These become the BRONZE layer of the lakehouse: kept exactly as received.
+"""
+
+import csv
+import json
+import random
+from datetime import date, timedelta
+from pathlib import Path
+
+HERE = Path(__file__).parent
+OUT = HERE / "data" / "bronze"
+rng = random.Random(2027)
+
+COURSES = [  # course_code, course_name, class weekdays (0 = Monday)
+    ("DA-201", "Data Analytics with Excel and SQL", (0, 3)),
+    ("DE-301", "Data Engineering on Azure", (1, 4)),
+    ("PBI-101", "Power BI Fundamentals", (2, 5)),
+    ("SQL-101", "SQL Foundations", (0, 2)),
+    ("PY-101", "Python for Data", (1, 3)),
+    ("DP-900", "Azure Data Fundamentals", (4, 5)),
+]
+CITIES = ["Pune", "Noida", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Jaipur", "Lucknow"]
+FIRST = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Sana", "Ishaan", "Ananya", "Vihaan", "Fatima",
+         "Arjun", "Neha", "Kiran", "Pooja", "Rahul", "Zoya", "Aditya", "Riya", "Farhan", "Tanvi"]
+LAST = ["Sharma", "Iyer", "Khan", "Reddy", "Das", "Gupta", "Nair", "Joshi", "Patel", "Singh", "Verma", "Pillai"]
+YES = ["Y", "y", "Yes", "1"]
+NO = ["N", "n", "No", "0"]
+
+
+def sessions(weekdays) -&gt; list[date]:
+    d, out = date(2027, 1, 4), []
+    while d &lt;= date(2027, 3, 31):
+        if d.weekday() in weekdays:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "attendance").mkdir(exist_ok=True)
+
+    with (OUT / "courses.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["course_code", "course_name", "class_days"])
+        for code, name, days in COURSES:
+            w.writerow([code, name, "/".join("Mon Tue Wed Thu Fri Sat".split()[d] for d in days)])
+
+    students = []
+    for i in range(1, 241):
+        first, last = rng.choice(FIRST), rng.choice(LAST)
+        students.append({
+            "student_id": f"S{i:04d}", "full_name": f"{first} {last}",
+            "email": f"{first.lower()}.{last.lower()}{i}@example.com",
+            "city": rng.choice(CITIES), "course_code": COURSES[(i - 1) % len(COURSES)][0],
+            "joined_on": (date(2026, 12, 1) + timedelta(days=rng.randrange(31))).isoformat(),
+            "habit": rng.choice([0.95] * 6 + [0.85] * 3 + [0.6]),   # how often they turn up
+            "skill": rng.choice([0.85] * 5 + [0.7] * 4 + [0.4]),   # how well they score
+        })
+    rows = []
+    for s in students:
+        city = s["city"]
+        roll = rng.random()
+        if roll &lt; 0.08:
+            city = city.upper()
+        elif roll &lt; 0.16:
+            city = f"  {city.lower()} "
+        email = s["email"].upper() if rng.random() &lt; 0.05 else s["email"]
+        rows.append([s["student_id"], s["full_name"], email, city, s["course_code"], s["joined_on"]])
+    rows += [rows[i] for i in rng.sample(range(len(rows)), 6)]           # 6 exact duplicates (exported twice)
+    rng.shuffle(rows)
+    with (OUT / "students.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["student_id", "full_name", "email", "city", "course_code", "joined_on"])
+        w.writerows(rows)
+
+    by_month = {1: [], 2: [], 3: []}
+    for code, _, days in COURSES:
+        members = [s for s in students if s["course_code"] == code]
+        for d in sessions(days):
+            for s in members:
+                present = rng.random() &lt; s["habit"]
+                by_month[d.month].append([d.isoformat(), code, s["student_id"], rng.choice(YES if present else NO)])
+            if rng.random() &lt; 0.05:                                        # someone not on the register
+                by_month[d.month].append([d.isoformat(), code, f"S{rng.randrange(900, 999):04d}", "Y"])
+    for month, recs in by_month.items():
+        with (OUT / "attendance" / f"attendance_2027-{month:02d}.csv").open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["session_date", "course_code", "student_id", "present"])
+            w.writerows(recs)
+
+    subs = []
+    for s in students:
+        for k, (name, max_score, due) in enumerate([("Quiz 1", 20, "2027-01-29"), ("Quiz 2", 20, "2027-02-26"),
+                                                     ("Project", 100, "2027-03-26")]):
+            if rng.random() &lt; 0.06:
+                score = None                                               # not submitted
+            else:
+                score = max(0, min(max_score, round(rng.gauss(s["skill"], 0.12) * max_score)))
+            doc = {"student_id": s["student_id"], "course_code": s["course_code"], "assessment": name,
+                   "score": score, "max_score": max_score, "submitted_on": due,
+                   "grader": {"name": rng.choice(["Asha", "Imran", "Kavya"]), "auto": name != "Project"}}
+            subs.append(doc)
+            if score is not None and rng.random() &lt; 0.05:                  # resubmitted later: the later one counts
+                subs.append({**doc, "score": min(max_score, score + rng.randint(1, 4)),
+                             "submitted_on": (date.fromisoformat(due) + timedelta(days=2)).isoformat()})
+    for doc in rng.sample(subs, 4):                                        # typos: score above the maximum
+        doc["score"] = doc["max_score"] * 10
+    with (OUT / "assessments.jsonl").open("w", encoding="utf-8", newline="\n") as f:
+        for doc in subs:
+            f.write(json.dumps(doc) + "\n")
+
+    n_att = sum(len(v) for v in by_month.values())
+    print(f"data/bronze: {len(COURSES)} courses · {len(rows)} student rows · {n_att:,} attendance rows · "
+          f"{len(subs)} assessment documents")
+
+
+if __name__ == "__main__":
+    main()<!--/code--></code></pre>
+      <pre data-file="expected.py"><code class="lang-py"><!--code:minor-02-student-lakehouse/expected.py-->"""
+expected.py - the answer sheet: the silver and gold numbers the Fabric notebook should produce,
+worked out with pandas on your laptop (same rules, no Spark needed).
+
+Run:  python make_history.py   then   python expected.py
+"""
+
+import json
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import pandas as pd
+
+BRONZE = Path(__file__).parent / "data" / "bronze"
+AT_RISK_ATTENDANCE, AT_RISK_SCORE = 75.0, 50.0
+
+
+def round_half_up(x: float, places: int = 1) -&gt; float:
+    """Spark's round() rounds 0.05 up; Python's round() doesn't always. Match Spark."""
+    return float(Decimal(repr(x)).quantize(Decimal(10) ** -places, rounding=ROUND_HALF_UP))
+
+
+def build() -&gt; dict:
+    courses = pd.read_csv(BRONZE / "courses.csv", dtype=str)
+    students_raw = pd.read_csv(BRONZE / "students.csv", dtype=str)
+    students = students_raw.assign(city=students_raw.city.str.strip().str.title(),
+                                   email=students_raw.email.str.strip().str.lower()
+                                   ).drop_duplicates("student_id")
+
+    att_raw = pd.concat([pd.read_csv(p, dtype=str) for p in sorted((BRONZE / "attendance").glob("*.csv"))])
+    flag = att_raw.present.str.strip().str.upper()
+    att_raw = att_raw.assign(present=flag.map(lambda v: True if v in ("Y", "YES", "1") else False if v in ("N", "NO", "0") else None))
+    known = att_raw.student_id.isin(students.student_id)
+    attendance, orphans = att_raw[known], att_raw[~known]
+
+    docs = [json.loads(line) for line in (BRONZE / "assessments.jsonl").read_text(encoding="utf-8").splitlines()]
+    a_raw = pd.DataFrame([{**{k: v for k, v in d.items() if k != "grader"}, "grader_name": d["grader"]["name"]} for d in docs])
+    valid = a_raw.score.isna() | ((a_raw.score &gt;= 0) &amp; (a_raw.score &lt;= a_raw.max_score))
+    assessments = (a_raw[valid].sort_values("submitted_on", ascending=False)
+                   .drop_duplicates(["student_id", "assessment"]))
+    assessments = assessments.assign(submitted=assessments.score.notna(),
+                                     score_pct=assessments.score.fillna(0) * 100.0 / assessments.max_score)
+
+    monthly = (attendance.assign(month=attendance.session_date.str[:7], p=attendance.present.astype(int))
+               .groupby(["course_code", "month"])
+               .agg(sessions=("session_date", "nunique"), attendance_pct=("p", "mean")).reset_index())
+    monthly["attendance_pct"] = (monthly.attendance_pct * 100).map(round_half_up)
+
+    att = attendance.assign(p=attendance.present.astype(int)).groupby("student_id").p.mean().mul(100).rename("attendance_pct")
+    sc = assessments.groupby("student_id").agg(avg_score_pct=("score_pct", "mean"),
+                                               missing_submissions=("submitted", lambda s: int((~s).sum())))
+    gold = students[["student_id", "full_name", "city", "course_code"]].join(att, on="student_id").join(sc, on="student_id")
+    low_att, low_score = gold.attendance_pct &lt; AT_RISK_ATTENDANCE, gold.avg_score_pct &lt; AT_RISK_SCORE
+    gold = gold.assign(at_risk=low_att | low_score,
+                       risk_reason=[("attendance and scores" if a and s else "attendance" if a else "scores" if s else None)
+                                    for a, s in zip(low_att, low_score)])
+    gold["attendance_pct"] = gold.attendance_pct.map(round_half_up)
+    gold["avg_score_pct"] = gold.avg_score_pct.map(round_half_up)
+
+    return {"courses": courses, "students_raw": students_raw, "students": students, "attendance_raw": att_raw,
+            "attendance": attendance, "orphans": orphans, "assessments_raw": a_raw, "invalid_scores": int((~valid).sum()),
+            "assessments": assessments, "gold_monthly": monthly, "gold_students": gold}
+
+
+if __name__ == "__main__":
+    if not BRONZE.exists():
+        raise SystemExit("Run 'python make_history.py' first.")
+    r = build()
+    print("BRONZE  courses", len(r["courses"]), "· students", len(r["students_raw"]), "· attendance",
+          len(r["attendance_raw"]), "· assessments", len(r["assessments_raw"]))
+    print("SILVER  silver_students", len(r["students"]), "· silver_attendance", len(r["attendance"]),
+          f"({len(r['orphans'])} unknown-student rows left out) · silver_assessments", len(r["assessments"]),
+          f"({r['invalid_scores']} impossible scores left out)")
+    print("\nGOLD  gold_attendance_monthly")
+    print(r["gold_monthly"].to_string(index=False))
+    g = r["gold_students"]
+    print("\nGOLD  gold_student_progress:", len(g), "students,", int(g.at_risk.sum()), "at risk")
+    print(g.groupby("course_code").agg(students=("student_id", "count"), at_risk=("at_risk", "sum")).to_string())
+    print("\nRisk reasons:", g.risk_reason.value_counts().to_dict())<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python make_history.py
+python expected.py</code></pre>
+      <div class="you-should-see"><code>data/bronze: 6 courses · 246 student rows · 6,008 attendance rows · 757 assessment documents</code>, then the expected silver counts (240 · 6,000 · 716), the monthly attendance table, and <b>gold_student_progress: 240 students, 50 at risk</b>, with reasons <b>scores 25, attendance 20, attendance and scores 5</b>. Open <code>assessments.jsonl</code> and find the <code>grader</code> object nested inside each document.</div>
+    </li>
+
+    <li><strong>Upload bronze.</strong> In the lakehouse explorer: <b>Files</b> → <b>…</b> → <b>New subfolder</b> → <code>bronze</code>; inside it, another subfolder <code>brightpath</code>. Select <code>brightpath</code> → <b>…</b> → <b>Upload</b> → <b>Upload folder</b> → pick <code>data/bronze/attendance</code>. Then <b>Upload</b> → <b>Upload files</b> → pick <code>courses.csv</code>, <code>students.csv</code> and <code>assessments.jsonl</code>.
+      <div class="you-should-see"><code>Files/bronze/brightpath/</code> with three files and an <code>attendance</code> folder of three CSVs. Click <code>students.csv</code> to preview it: the messy cities (<code>PUNE</code>, <code>  pune </code>) are there, as received.</div>
+    </li>
+
+    <li><strong>Open a notebook and read bronze.</strong> In the lakehouse: <b>Open notebook</b> → <b>New notebook</b>. The lakehouse is attached on the left, so relative paths like <code>Files/bronze/...</code> work. Here is the whole notebook; paste each <code>CELL</code> block into its own cell (<b>+ Code</b> adds one).
+      <pre data-file="notebooks/bronze_to_gold.py"><code class="lang-py"><!--code:minor-02-student-lakehouse/notebooks/bronze_to_gold.py--># bronze_to_gold.py - BrightPath's lakehouse: bronze (as received) -&gt; silver (clean) -&gt; gold (ready to report).
+#
+# How to use it: open the lakehouse brightpath_lakehouse, choose Open notebook -&gt; New notebook (that
+# attaches the lakehouse to it), then paste each CELL below into its own notebook cell and run them
+# top to bottom. `spark` and `display` already exist in a Fabric notebook.
+# The rules here are the same as expected.py, which tells you the numbers you should get.
+
+# ---------------------------------------------------------------- CELL 1: settings and imports
+from pyspark.sql import functions as F
+from pyspark.sql.window import Window
+
+BRONZE = "Files/bronze/brightpath"          # where you uploaded data/bronze/
+AT_RISK_ATTENDANCE = 75.0                   # below this attendance %, a student is at risk...
+AT_RISK_SCORE = 50.0                        # ...or below this average score %
+
+# ---------------------------------------------------------------- CELL 2: read bronze, exactly as received
+courses_raw = spark.read.option("header", True).csv(f"{BRONZE}/courses.csv")
+students_raw = spark.read.option("header", True).csv(f"{BRONZE}/students.csv")
+attendance_raw = spark.read.option("header", True).csv(f"{BRONZE}/attendance/")   # every file in the folder
+assessments_raw = spark.read.json(f"{BRONZE}/assessments.jsonl")                  # one JSON document per line
+
+print("bronze rows:", courses_raw.count(), students_raw.count(), attendance_raw.count(), assessments_raw.count())
+assessments_raw.printSchema()      # note `grader`: a nested object (struct) inside each document
+
+# ---------------------------------------------------------------- CELL 3: silver students
+students = (students_raw
+    .withColumn("city", F.initcap(F.trim("city")))               # "  pune " and "PUNE" -&gt; "Pune"
+    .withColumn("email", F.lower(F.trim("email")))
+    .withColumn("joined_on", F.to_date("joined_on"))
+    .dropDuplicates(["student_id"]))                              # the export sent 6 students twice
+
+students.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("silver_students")
+courses_raw.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("silver_courses")
+print("silver_students:", students.count(), "rows (bronze had", students_raw.count(), ")")
+
+# ---------------------------------------------------------------- CELL 4: silver attendance
+flag = F.upper(F.trim("present"))
+attendance_typed = (attendance_raw
+    .withColumn("session_date", F.to_date("session_date"))
+    .withColumn("present", F.when(flag.isin("Y", "YES", "1"), True)
+                            .when(flag.isin("N", "NO", "0"), False)))       # anything else -&gt; null
+
+orphans = attendance_typed.join(students, "student_id", "left_anti")         # not on the register
+attendance = attendance_typed.join(students.select("student_id"), "student_id", "left_semi")
+
+attendance.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("silver_attendance")
+print("silver_attendance:", attendance.count(), "rows ·", orphans.count(), "rows for unknown students left out")
+
+# ---------------------------------------------------------------- CELL 5: silver assessments
+valid = (F.col("score").isNull()) | ((F.col("score") &gt;= 0) &amp; (F.col("score") &lt;= F.col("max_score")))
+latest_first = Window.partitionBy("student_id", "assessment").orderBy(F.col("submitted_on").desc())
+
+assessments = (assessments_raw
+    .filter(valid)                                                 # 4 typos like 200 out of 20 go
+    .withColumn("rn", F.row_number().over(latest_first))
+    .filter("rn = 1").drop("rn")                                   # a resubmission replaces the first try
+    .select("student_id", "course_code", "assessment",
+            F.col("score").cast("int").alias("score"), F.col("max_score").cast("int").alias("max_score"),
+            F.to_date("submitted_on").alias("submitted_on"),
+            F.col("grader.name").alias("grader_name"),             # flatten the nested object
+            F.col("score").isNotNull().alias("submitted"),
+            (F.coalesce(F.col("score"), F.lit(0)) * 100.0 / F.col("max_score")).alias("score_pct")))
+
+assessments.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("silver_assessments")
+print("silver_assessments:", assessments.count(), "rows ·",
+      assessments_raw.filter(~valid).count(), "impossible scores left out")
+
+# ---------------------------------------------------------------- CELL 6: gold - attendance by course and month
+gold_monthly = (attendance
+    .withColumn("month", F.date_format("session_date", "yyyy-MM"))
+    .groupBy("course_code", "month")
+    .agg(F.countDistinct("session_date").alias("sessions"),
+         F.round(F.avg(F.col("present").cast("int")) * 100, 1).alias("attendance_pct"))
+    .join(courses_raw.select("course_code", "course_name"), "course_code")
+    .orderBy("course_code", "month"))
+
+gold_monthly.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("gold_attendance_monthly")
+display(gold_monthly)
+
+# ---------------------------------------------------------------- CELL 7: gold - one row per student, with a risk flag
+att = attendance.groupBy("student_id").agg((F.avg(F.col("present").cast("int")) * 100).alias("attendance_pct"))
+scores = assessments.groupBy("student_id").agg(
+    F.avg("score_pct").alias("avg_score_pct"),
+    F.sum(F.when(~F.col("submitted"), 1).otherwise(0)).alias("missing_submissions"))
+
+low_att = F.col("attendance_pct") &lt; AT_RISK_ATTENDANCE
+low_score = F.col("avg_score_pct") &lt; AT_RISK_SCORE
+gold_students = (students.select("student_id", "full_name", "city", "course_code")
+    .join(att, "student_id", "left").join(scores, "student_id", "left")
+    .withColumn("at_risk", low_att | low_score)
+    .withColumn("risk_reason", F.when(low_att &amp; low_score, "attendance and scores")
+                                .when(low_att, "attendance").when(low_score, "scores"))
+    .withColumn("attendance_pct", F.round("attendance_pct", 1))   # round AFTER deciding the flag
+    .withColumn("avg_score_pct", F.round("avg_score_pct", 1)))
+
+gold_students.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("gold_student_progress")
+display(gold_students.groupBy("course_code").agg(F.count("*").alias("students"),
+                                                 F.sum(F.col("at_risk").cast("int")).alias("at_risk"))
+                     .orderBy("course_code"))
+
+# ---------------------------------------------------------------- CELL 8: Delta keeps history (time travel)
+display(spark.sql("DESCRIBE HISTORY gold_student_progress"))
+# Run cell 7 again, then this cell: a second version appears. Read an old version with:
+# spark.read.option("versionAsOf", 0).table("gold_student_progress")<!--/code--></code></pre>
+      Run cells 1 and 2 (<b>Shift+Enter</b>). The first run starts a Spark session, which takes a few seconds on the trial capacity.
+      <div class="you-should-see"><code>bronze rows: 6 246 6008 757</code>, then the assessments schema, with <code>grader</code> shown as a <b>struct</b> holding <code>name</code> and <code>auto</code>. Spark worked out that structure from the JSON by itself.</div>
+    </li>
+
+    <li><strong>Build silver: run cells 3, 4 and 5.</strong>
+      <div class="you-should-see"><code>silver_students: 240 rows (bronze had 246 )</code>, <code>silver_attendance: 6000 rows · 8 rows for unknown students left out</code>, <code>silver_assessments: 716 rows · 4 impossible scores left out</code>. Refresh <b>Tables</b> in the explorer (<b>…</b> → <b>Refresh</b>): four silver tables, each with a small triangle icon meaning Delta.</div>
+    </li>
+
+    <li><strong>Build gold: run cells 6 and 7.</strong>
+      <div class="you-should-see">a monthly table matching <code>expected.py</code> (for example <b>DE-301 2027-01: 8 sessions, 81.6%</b>), and at-risk counts per course: <b>DA-201 8 · DE-301 15 · DP-900 5 · PBI-101 7 · PY-101 9 · SQL-101 6</b> (50 in total). DE-301, Data Engineering, needs the most help. If any number differs from the answer sheet, compare that cell's rule with the matching line in <code>expected.py</code>.</div>
+    </li>
+
+    <li><strong>See Delta's history: run cell 8.</strong> Then run cell 7 again, and cell 8 again.
+      <div class="you-should-see">one row (version <b>0</b>) the first time, then two (versions <b>0</b> and <b>1</b>). Every overwrite is a new version, and the old one is still readable with <code>versionAsOf</code>. That's what a plain folder of Parquet files can't do.</div>
+    </li>
+
+    <li><strong>Query with T-SQL on the SQL analytics endpoint.</strong> In the lakehouse, switch <b>Lakehouse</b> (top right) to <b>SQL analytics endpoint</b> → <b>New SQL query</b>. Run each query from the file separately (select it, then <b>Run</b>).
+      <pre data-file="sql/endpoint_queries.sql"><code class="lang-sql"><!--code:minor-02-student-lakehouse/sql/endpoint_queries.sql-->-- endpoint_queries.sql - T-SQL on the lakehouse's SQL analytics endpoint.
+-- Open it from the lakehouse (switch "Lakehouse" to "SQL analytics endpoint" at the top right),
+-- then New SQL query. The endpoint reads the same Delta tables Spark wrote: no copy, no load.
+-- It is READ-ONLY for data: SELECT, views, functions and procedures yes; INSERT/UPDATE/DELETE no.
+
+-- name: Q1 · Attendance by course and month (the gold table)
+SELECT course_code, course_name, month, sessions, attendance_pct
+FROM dbo.gold_attendance_monthly
+ORDER BY course_code, month;
+
+-- name: Q2 · Who needs a call this week? At-risk students, worst first
+SELECT TOP (20) student_id, full_name, city, course_code, attendance_pct, avg_score_pct,
+       missing_submissions, risk_reason
+FROM dbo.gold_student_progress
+WHERE at_risk = 1
+ORDER BY attendance_pct ASC, avg_score_pct ASC;
+
+-- name: Q3 · At-risk students per course (compare with expected.py)
+SELECT course_code, COUNT(*) AS students, SUM(CAST(at_risk AS INT)) AS at_risk
+FROM dbo.gold_student_progress
+GROUP BY course_code
+ORDER BY course_code;
+
+-- name: Q4 · Silver is queryable too: average score by assessment and grader
+SELECT assessment, grader_name, COUNT(*) AS submissions, ROUND(AVG(score_pct), 1) AS avg_score_pct
+FROM dbo.silver_assessments
+WHERE submitted = 1
+GROUP BY assessment, grader_name
+ORDER BY assessment, grader_name;
+
+-- name: Q5 · A view for the counsellors (views ARE allowed on the endpoint)
+CREATE OR ALTER VIEW dbo.v_counsellor_list AS
+SELECT s.student_id, s.full_name, s.city, c.course_name, s.attendance_pct, s.avg_score_pct, s.risk_reason
+FROM dbo.gold_student_progress AS s
+JOIN dbo.silver_courses AS c ON c.course_code = s.course_code
+WHERE s.at_risk = 1;
+
+-- name: Q6 · Try to change data here (it fails: the endpoint is read-only)
+UPDATE dbo.gold_student_progress SET at_risk = 0 WHERE student_id = 'S0001';<!--/code--></code></pre>
+      <div class="you-should-see">Q1–Q4 return rows; Q3 matches the per-course counts above. Q5 creates a view that appears under <b>Views</b>. <b>Q6 fails</b>: the endpoint is read-only for data, because Spark owns these tables. The same tables, two engines, no copy.</div>
+    </li>
+
+    <li><strong>Write with T-SQL in a warehouse.</strong> In the workspace: <b>+ New item</b> → <b>Warehouse</b> → <code>brightpath_wh</code> → <b>Create</b>. In its Explorer, add <code>brightpath_lakehouse</code> with the <b>+</b> button at the top, so you can see both. Then <b>New SQL query</b> and run each block from <code>warehouse.sql</code> in turn.
+      <pre data-file="sql/warehouse.sql"><code class="lang-sql"><!--code:minor-02-student-lakehouse/sql/warehouse.sql-->-- warehouse.sql - the same workspace, a Fabric WAREHOUSE (brightpath_wh): full T-SQL, including writes.
+-- Run it in the warehouse's query editor. Three-part names (database.schema.table) read
+-- the lakehouse directly: both live in OneLake, so nothing is copied until you ask for it.
+
+-- name: W1 · A table the counsellors write to (DDL works here, unlike the endpoint)
+DROP TABLE IF EXISTS dbo.intervention_plan;
+CREATE TABLE dbo.intervention_plan (
+    student_id     VARCHAR(10)  NOT NULL,
+    course_code    VARCHAR(10)  NOT NULL,
+    risk_reason    VARCHAR(40)  NOT NULL,
+    action         VARCHAR(200) NOT NULL,
+    owner          VARCHAR(50)  NOT NULL,
+    due_on         DATE         NOT NULL,
+    status         VARCHAR(20)  NOT NULL
+);
+
+-- name: W2 · Fill it from the lakehouse's gold table (a cross-database query)
+INSERT INTO dbo.intervention_plan (student_id, course_code, risk_reason, action, owner, due_on, status)
+SELECT student_id, course_code, risk_reason,
+       CASE risk_reason
+            WHEN 'attendance' THEN 'Call the student about missed classes'
+            WHEN 'scores'     THEN 'Book a doubt-clearing session with the trainer'
+            ELSE                   'Meet the student and the trainer together'
+       END,
+       'Counsellor', DATEADD(DAY, 7, CAST('2027-04-01' AS DATE)), 'Open'
+FROM brightpath_lakehouse.dbo.gold_student_progress
+WHERE at_risk = 1;
+
+-- name: W3 · Updates work in a warehouse (the same UPDATE failed on the endpoint)
+UPDATE dbo.intervention_plan SET status = 'Done' WHERE student_id = (SELECT MIN(student_id) FROM dbo.intervention_plan);
+SELECT status, COUNT(*) AS plans FROM dbo.intervention_plan GROUP BY status;
+
+-- name: W4 · CREATE TABLE AS SELECT (CTAS): a summary table in one statement
+DROP TABLE IF EXISTS dbo.course_risk_summary;
+CREATE TABLE dbo.course_risk_summary AS
+SELECT p.course_code, m.course_name, COUNT(*) AS students_at_risk
+FROM dbo.intervention_plan AS p
+JOIN (SELECT DISTINCT course_code, course_name FROM brightpath_lakehouse.dbo.gold_attendance_monthly) AS m
+  ON m.course_code = p.course_code
+GROUP BY p.course_code, m.course_name;
+
+SELECT * FROM dbo.course_risk_summary ORDER BY students_at_risk DESC;<!--/code--></code></pre>
+      <div class="you-should-see">W2 inserts <b>50 rows</b> (one per at-risk student), read straight from the lakehouse with the three-part name <code>brightpath_lakehouse.dbo.gold_student_progress</code>. W3 shows <b>Done 1 · Open 49</b>. W4 creates <code>course_risk_summary</code> with DE-301 at the top. Updates that failed on the endpoint work here.</div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">spark.read.option("header", True).csv(f"{BRONZE}/attendance/")
+spark.read.json(f"{BRONZE}/assessments.jsonl")</code></pre>
+      <div class="why"><p><strong>Read a whole folder.</strong> Point Spark at a folder and it reads every file in it as one table. Next month's file just lands in the folder. <code>read.json</code> expects one JSON document per line (JSON lines) and works out nested structures by itself.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">F.when(flag.isin("Y", "YES", "1"), True)
+ .when(flag.isin("N", "NO", "0"), False)</code></pre>
+      <div class="why"><p><strong>Normalise, don't guess.</strong> Six spellings become one boolean. Anything not on either list becomes NULL instead of being silently treated as absent, so a new spelling shows up as a gap you can find, not a wrong number.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">attendance_typed.join(students, "student_id", "left_anti")   # unknown
+attendance_typed.join(students.select("student_id"), "student_id", "left_semi")</code></pre>
+      <div class="why"><p><strong>Semi and anti joins.</strong> A <em>left semi</em> join keeps rows that have a match, without adding columns; a <em>left anti</em> join keeps rows that <em>don't</em>. Together they split the register into "known students" and "someone not on the list", and you can count the second group.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">Window.partitionBy("student_id", "assessment").orderBy(F.col("submitted_on").desc())
+… F.row_number().over(latest_first) … .filter("rn = 1")</code></pre>
+      <div class="why"><p><strong>Latest version wins.</strong> Number each student's submissions for one assessment, newest first, and keep number 1. The same pattern as N1's "duplicate in file", here used for resubmissions.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">.withColumn("at_risk", low_att | low_score)
+.withColumn("attendance_pct", F.round("attendance_pct", 1))   # AFTER</code></pre>
+      <div class="why"><p><strong>Decide, then round.</strong> A student at 74.96% attendance is at risk. Round first and they become 75.0% and drop off the list. Rounding is for display; decisions use the full value.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">.write.format("delta").mode("overwrite").saveAsTable("gold_student_progress")</code></pre>
+      <div class="why"><p><strong>A managed Delta table.</strong> Fabric stores the Parquet files and the transaction log under <b>Tables</b> in OneLake, registers the table, and makes it visible to the SQL analytics endpoint and Power BI, all from this one line.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · N2 Student Lakehouse <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me build a beginner-friendly medallion lakehouse for Microsoft Fabric. Explain each step.
+
+CONTEXT
+- A Fabric lakehouse "brightpath_lakehouse" attached to a notebook; `spark` and `display` exist.
+- Bronze files at Files/bronze/brightpath/: courses.csv, students.csv (student_id, full_name, email, city,
+  course_code, joined_on), attendance/*.csv (session_date, course_code, student_id, present),
+  assessments.jsonl (student_id, course_code, assessment, score|null, max_score, submitted_on, grader{name, auto}).
+
+FILES TO CREATE
+- make_history.py (laptop, seed 2027): 6 courses, 240 students + 6 duplicate rows with messy city/email,
+  Jan–Mar 2027 attendance with present as Y/y/Yes/1/N/n/No/0 and a few unknown students,
+  assessments with missing scores, resubmissions (later date) and 4 impossible scores.
+- notebooks/bronze_to_gold.py: cells separated by "# ---- CELL n:" lines. Silver: trim+initcap city,
+  lower email, dedupe by student_id; normalise present to boolean; left_semi/left_anti join for unknown
+  students; filter impossible scores, keep latest resubmission with row_number; flatten grader.name;
+  score_pct = coalesce(score,0)*100/max_score. Gold: attendance by course and month; one row per student
+  with attendance_pct, avg_score_pct, missing_submissions, at_risk (attendance &lt; 75 or score &lt; 50,
+  decided BEFORE rounding) and risk_reason. Write Delta tables with saveAsTable, flat names.
+- expected.py: the same rules in pandas (Spark-style half-up rounding).
+- sql/endpoint_queries.sql (read-only T-SQL + a view) and sql/warehouse.sql (Fabric Warehouse:
+  VARCHAR types, INSERT…SELECT from brightpath_lakehouse.dbo.gold_student_progress, UPDATE, CTAS).
+
+DEFINITION OF DONE
+1. python expected.py prints 240 silver students and the at-risk count per course.
+2. The notebook's gold_student_progress matches expected.py exactly.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it round before deciding the flag? Did it treat an unknown "present" spelling as absent? Did it use <code>dropDuplicates()</code> on all columns after the emails were lower-cased differently? Did it write to a schema name like <code>silver.students</code> that your lakehouse may not have?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td>Cell 2</td><td><code>bronze rows: 6 246 6008 757</code>; <code>grader</code> is a struct</td></tr>
+        <tr><td>Cells 3–5</td><td>240 students · 6,000 attendance (8 unknown left out) · 716 assessments (4 impossible left out)</td></tr>
+        <tr><td>Cell 6, DE-301 January</td><td>8 sessions, 81.6%</td></tr>
+        <tr><td>Cell 7</td><td>50 at risk: DA-201 8 · DE-301 15 · DP-900 5 · PBI-101 7 · PY-101 9 · SQL-101 6</td></tr>
+        <tr><td>Cell 8 after re-running cell 7</td><td>Two versions in the history</td></tr>
+        <tr><td>Endpoint Q6 (UPDATE)</td><td>Fails: the endpoint is read-only</td></tr>
+        <tr><td>Warehouse W2 / W3</td><td>50 rows inserted / Done 1 · Open 49</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary>There's no <b>Start trial</b> option</summary><p>Your organisation has turned off trials, or you're signed in with a personal account. Use the personal-tenant route in step 1.</p></details>
+  <details class="fix"><summary><code>Path does not exist: …/Files/bronze/brightpath/students.csv</code></summary><p>The notebook isn't attached to the lakehouse, or the folders are named differently. Check the lakehouse is shown on the notebook's left, and that the path in the explorer is exactly <code>Files/bronze/brightpath</code>.</p></details>
+  <details class="fix"><summary>The tables don't appear under <b>Tables</b></summary><p>Refresh the explorer. If a table appears under <b>Unidentified</b>, it was written as files, not with <code>saveAsTable</code>.</p></details>
+  <details class="fix"><summary>The endpoint doesn't show a new table or column yet</summary><p>The endpoint syncs with the lakehouse shortly after a write. Wait a minute and refresh.</p></details>
+  <details class="fix"><summary>W2 says <code>Invalid object name 'brightpath_lakehouse.dbo.gold_student_progress'</code></summary><p>The warehouse and lakehouse must be in the same workspace, and the names must match. Add the lakehouse to the warehouse's Explorer (step 10) to check its exact name and schema.</p></details>
+  <details class="fix"><summary>Numbers differ slightly from <code>expected.py</code></summary><p>Run <code>make_history.py</code> again and re-upload: the files must be the ones the answer sheet read. Then check you didn't change a rule in only one of the two places.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>What's the difference between a data lake and a data warehouse?</summary><p>A <strong>lake</strong> stores files of any shape cheaply, with the schema applied when you read. A <strong>warehouse</strong> stores tables with a schema defined before loading, optimised for SQL reporting.</p></details>
+  <details class="check"><summary>What does a lakehouse add to a data lake?</summary><p>Table features on top of the files: a table format with transactions (Delta), schemas, and SQL access, so one copy of the data serves both engineering and reporting.</p></details>
+  <details class="check"><summary>Which layer of a medallion architecture holds data exactly as received?</summary><p><strong>Bronze.</strong> Silver is cleaned; gold is shaped for business questions.</p></details>
+  <details class="check"><summary>What open table format do Fabric lakehouses use?</summary><p><strong>Delta Lake</strong>: Parquet data files plus a transaction log.</p></details>
+  <details class="check"><summary>Which analytics service is Spark-first, with clusters you manage in your own Azure subscription?</summary><p><strong>Azure Databricks.</strong> Fabric is SaaS, with no clusters to manage.</p></details>
+  <details class="check"><summary>Can you UPDATE a lakehouse table through its SQL analytics endpoint?</summary><p>No. The endpoint is read-only for data (views and functions are allowed). Write with Spark, or use a warehouse.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li>Nothing here bills you during the trial. <strong>Keep the workspace</strong>: N3 uses it too, and P2 builds on this lakehouse.</li>
+    <li>When the trial ends, its items become read-only and are later removed unless you move the workspace to a paid capacity. Export anything you want first.</li>
+    <li>Delete <code>data/</code> on your laptop any time: <code>make_history.py</code> rebuilds it.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/minor-02-student-lakehouse/</code>, with "What I learned" in your own words.</li>
+    <li><strong>Export the notebook</strong> from Fabric as an <code>.ipynb</code> file (the notebook menu has a download/export option) and add it to <code>notebooks/</code> next to the <code>.py</code>: GitHub shows the outputs.</li>
+    <li><strong>Screenshot</strong> the lakehouse explorer showing the silver and gold tables as <code>docs/screenshot.png</code>.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>brightpath-student-lakehouse</code>. Check <code>data/</code> isn't committed.</li>
+    <li><strong>Topics</strong>: <code>microsoft-fabric</code> <code>lakehouse</code> <code>pyspark</code> <code>delta-lake</code> <code>medallion-architecture</code> <code>dp-900</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Built a medallion lakehouse in Microsoft Fabric for a training institute: raw CSV and nested JSON in a bronze zone, PySpark cleaning into Delta tables (de-duplication, normalisation, orphan removal, latest-resubmission logic), and gold tables flagging at-risk students with the reason. Exposed the tables through the SQL analytics endpoint and a Fabric Warehouse, and verified every output against an independent pandas implementation.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>"'Present' was written six different ways in three months of registers. That one column is why bronze, silver and gold exist. This week I built BrightPath's student lakehouse in Microsoft Fabric: PySpark cleaning into Delta tables, one row per student with an at-risk flag and the reason, and T-SQL for the counsellors. 50 students to call this week. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #MicrosoftFabric #DP900"</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>Power BI on gold</h4><p>From the SQL analytics endpoint, create a report on <code>gold_attendance_monthly</code> in Direct Lake mode: no import, no refresh schedule.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Time travel</h4><p>Change the risk threshold to 80%, re-run cell 7, and compare version 0 and version 1 with <code>versionAsOf</code>.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>OneLake shortcut</h4><p>Create a shortcut from <b>Files</b> to your M4 lake (ADLS Gen2), so bronze is read in place instead of uploaded.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Schedule it</h4><p>Add a Fabric pipeline that runs the notebook every Monday at 07:00 and emails the counsellors a link.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Incremental silver</h4><p>Process only new attendance files and <code>MERGE</code> them into <code>silver_attendance</code> with the Delta API.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Same notebook on Databricks</h4><p>Run the notebook on an Azure Databricks trial workspace against your M4 lake and write down every line you had to change.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong><a href="minor-03-live-orders.html">N3 · Live Orders Monitor (real-time)</a></strong>: N1 and N2 tell you what happened yesterday. When ShopNest's payments fail during a flash sale, they need to know <em>this minute</em>. Stream orders through Event Hubs into Fabric Real-Time Intelligence and watch them with KQL.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

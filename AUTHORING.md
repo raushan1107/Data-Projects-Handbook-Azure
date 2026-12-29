@@ -42,6 +42,7 @@ Never paste project code into a page by hand. Use markers and run the sync scrip
 ```
 ```bash
 python tools/sync_code.py
+python tools/check_site.py     # broken links, anchors, diagram ids, unclosed tags
 ```
 Highlighting is available for `lang-py`, `lang-sql` and `lang-sh`. Walkthrough snippets are short hand-written excerpts with `data-nocopy`.
 

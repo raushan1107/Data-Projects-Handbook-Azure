@@ -80,13 +80,13 @@
       <thead><tr><th>Resource</th><th>Name</th><th>Project</th><th>Rules</th></tr></thead>
       <tbody>
         <tr><td>Resource group</td><td><code>rg-rrdata-&lt;yourname&gt;</code></td><td>All</td><td>Unique in your subscription</td></tr>
-        <tr><td>Azure SQL logical server</td><td><code>sql-rrdata-&lt;yourname&gt;</code></td><td>M3, N1, N4, P2</td><td>Globally unique; lowercase, digits and hyphens</td></tr>
-        <tr><td>Azure SQL database</td><td><code>brightpath</code></td><td>M3</td><td>Unique on its server</td></tr>
-        <tr><td>Storage account</td><td><code>strrdata&lt;yourname&gt;</code></td><td>M4, N1</td><td>Globally unique; 3–24 lowercase letters and digits only, <strong>no hyphens</strong></td></tr>
+        <tr><td>Azure SQL logical server</td><td><code>sql-rrdata-&lt;yourname&gt;</code></td><td>M3, N1, N4, P1, P2</td><td>Globally unique; lowercase, digits and hyphens</td></tr>
+        <tr><td>Azure SQL database</td><td><code>brightpath</code>, <code>shopnest_dw</code>, <code>careers_vault</code></td><td>M3 and P2, N1 and P1, N4</td><td>Unique on its server</td></tr>
+        <tr><td>Storage account</td><td><code>strrdata&lt;yourname&gt;</code></td><td>M4, N1, N4, P1</td><td>Globally unique; 3–24 lowercase letters and digits only, <strong>no hyphens</strong></td></tr>
         <tr><td>Cosmos DB account</td><td><code>cosmos-rrdata-&lt;yourname&gt;</code></td><td>M5</td><td>Globally unique; lowercase, digits and hyphens</td></tr>
         <tr><td>Data Factory</td><td><code>adf-rrdata-&lt;yourname&gt;</code></td><td>N1</td><td>Globally unique</td></tr>
         <tr><td>Event Hubs namespace</td><td><code>evh-rrdata-&lt;yourname&gt;</code></td><td>N3</td><td>Globally unique</td></tr>
-        <tr><td>Fabric workspace</td><td><code>rrdata-&lt;yourname&gt;</code></td><td>N2, N3, P1, P2</td><td>Unique in your Fabric tenant</td></tr>
+        <tr><td>Fabric workspace</td><td><code>rrdata-&lt;yourname&gt;</code>; the major projects use <code>rrdata-shopnest-dev-&lt;yourname&gt;</code>, <code>rrdata-shopnest-prod-&lt;yourname&gt;</code> and <code>rrdata-success-&lt;yourname&gt;</code></td><td>N2 and N3; P1; P2</td><td>Unique in your Fabric tenant</td></tr>
       </tbody>
     </table>
   </div>

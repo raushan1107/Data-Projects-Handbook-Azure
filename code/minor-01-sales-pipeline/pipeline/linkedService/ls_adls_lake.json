@@ -1,0 +1,10 @@
+{
+  "name": "ls_adls_lake",
+  "properties": {
+    "description": "The M4 data lake. URL only = sign in with the factory's system-assigned managed identity.",
+    "type": "AzureBlobFS",
+    "typeProperties": {
+      "url": "https://strrdata<yourname>.dfs.core.windows.net/"
+    }
+  }
+}

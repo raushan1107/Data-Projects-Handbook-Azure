@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N3 · Live Orders Monitor · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Stream ShopNest's orders into Azure Event Hubs with a keyless Python producer, route them through a Microsoft Fabric eventstream into an Eventhouse, and watch orders per minute, payment failures and alerts on a Real-Time Dashboard written in KQL. Compare with Azure Stream Analytics. DP-900 real-time analytics.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="minor-03">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Minor project · N3</p>
+  <h1>Live Orders Monitor (real-time)</h1>
+  <p class="lead">N1 tells ShopNest what sold yesterday. But last month a flash sale quadrupled orders, and ten minutes later the UPI payment provider went down, and nobody knew until the next morning. In this project you stream orders into <strong>Azure Event Hubs</strong>, route them through <strong>Microsoft Fabric Real-Time Intelligence</strong> into an <strong>Eventhouse</strong>, and build a dashboard in <strong>KQL</strong> that shows both problems within a minute of them starting.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>2–3 hours</span></div>
+    <div><b>Level</b><span>Intermediate</span></div>
+    <div><b>Azure cost</b><span>About ₹1–2 an hour (delete the same day)</span></div>
+    <div><b>Industry</b><span>E-commerce</span></div>
+    <div><b>Role</b><span>Data engineer</span></div>
+    <div><b>DP-900</b><span>Analytics: real-time analytics</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Kabir, Operations Lead, ShopNest</span>
+    "During Saturday's sale, orders went through the roof, which was great. Then for ten minutes almost every UPI payment failed, and customers simply left. Our payment partner says they posted a status update; we found out on Monday from the daily report. Next sale, I want a screen in the operations room that shows orders and payment failures minute by minute, and makes it obvious when something's wrong."
+  </div>
+  <p><strong>Raushan's note:</strong> "N1 is batch: collect a day, process it the next morning. That's right for reports and wrong for incidents. Streaming processes each event as it arrives, in small time windows. The tools change (an event hub instead of a file, KQL instead of T-SQL) but the thinking is the same: what's the question, how fresh must the answer be, and how will you know the numbers are right?"</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>An <strong>Event Hubs</strong> namespace and event hub <code>orders</code></li>
+        <li>A <strong>keyless Python producer</strong> that plays 15 minutes of orders in real time, with a <strong>flash sale</strong> and a <strong>UPI outage</strong> planted in them</li>
+        <li>A Fabric <strong>eventstream</strong> that reads the hub and writes to an <strong>Eventhouse</strong> table</li>
+        <li><strong>KQL</strong> queries: orders per minute, failure rate by payment method, rule-based alerts, built-in <strong>anomaly detection</strong>, and how many seconds "real time" really is</li>
+        <li>A <strong>Real-Time Dashboard</strong> that refreshes itself</li>
+        <li>An <strong>answer sheet</strong> that says which minutes must raise an alert</li>
+        <li>The same alert written for <strong>Azure Stream Analytics</strong>, to compare</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I built a real-time order monitor for an e-commerce company. A Python producer sends order events to Azure Event Hubs using Entra ID, with no connection strings. A Microsoft Fabric eventstream routes them into an Eventhouse, and a Real-Time Dashboard written in KQL shows orders per minute, payment failure rates by method, and alerts for order spikes and payment outages. I planted a flash sale and a UPI outage in a deterministic event stream and verified that exactly those minutes raised alerts, and I measured end-to-end latency from order to dashboard in seconds."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/02-core-concepts.html#batch-stream" target="_blank" rel="noopener"><b>Data, Decoded · Ch 02</b>Batch and stream processing</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#real-time" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Real-time analytics</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#fabric" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Microsoft Fabric</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-fundamentals-stream-processing/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore fundamentals of real-time analytics</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-about" target="_blank" rel="noopener"><b>Microsoft Learn</b>What is Azure Event Hubs?</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/real-time-intelligence/overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>What is Real-Time Intelligence in Fabric?</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/kusto/query/" target="_blank" rel="noopener"><b>Microsoft Learn</b>Kusto Query Language (KQL) overview</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/stream-analytics/stream-analytics-introduction" target="_blank" rel="noopener"><b>Microsoft Learn</b>What is Azure Stream Analytics?</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: N3 build-along</a>
+  </div>
+
+  <h3>Batch or stream?</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Batch (N1)</th><th>Stream (this project)</th></tr></thead>
+      <tbody>
+        <tr><td>Data arrives</td><td>As a file, after the period ends</td><td>As events, one by one, all the time</td></tr>
+        <tr><td>Processed</td><td>All together, on a schedule</td><td>Continuously, in small time windows</td></tr>
+        <tr><td>Freshness</td><td>Hours to a day</td><td>Seconds</td></tr>
+        <tr><td>Good for</td><td>Reports, reconciliation, history</td><td>Monitoring, alerts, live dashboards</td></tr>
+        <tr><td>Correctness</td><td>Easy to re-run and check</td><td>Harder: late and out-of-order events, so queries group by <em>event time</em></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>The real-time pieces</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Piece</th><th>Job</th><th>Here</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure Event Hubs</strong></td><td>Takes in millions of events a second and holds them for a while, for any number of readers</td><td>Namespace <code>evh-rrdata-&lt;yourname&gt;</code>, hub <code>orders</code></td></tr>
+        <tr><td><strong>Eventstream</strong> (Fabric)</td><td>Connects sources to destinations, with optional processing in between, without code</td><td><code>es_orders</code>: Event Hubs → Eventhouse</td></tr>
+        <tr><td><strong>Eventhouse / KQL database</strong> (Fabric)</td><td>Stores time-stamped events and queries billions of them in seconds with KQL</td><td><code>eh_shopnest</code>, table <code>orders_live</code></td></tr>
+        <tr><td><strong>Real-Time Dashboard</strong> (Fabric)</td><td>KQL tiles that refresh on their own</td><td><code>rtd_live_orders</code></td></tr>
+        <tr><td><strong>Azure Stream Analytics</strong></td><td>A PaaS job that runs a SQL-like query over a stream and writes results somewhere</td><td>Compared only (<code>asa/query.asaql</code>)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure Event Hubs</strong>, Basic tier</td><td>The front door for events</td><td>The cheapest tier that does the job: one consumer group (<code>$Default</code>) and one day of retention are enough. Standard adds more consumer groups, Kafka and Capture.</td></tr>
+        <tr><td><strong>azure-eventhub</strong> + <strong>azure-identity</strong></td><td>Send events from Python, keyless</td><td>The same <code>DefaultAzureCredential</code> as every project since M3</td></tr>
+        <tr><td><strong>Fabric Real-Time Intelligence</strong> (trial)</td><td>Eventstream, Eventhouse, dashboard</td><td>Free on the trial capacity you started in <a href="minor-02-student-lakehouse.html">N2</a></td></tr>
+        <tr><td><strong>KQL</strong></td><td>Ask questions of the live table</td><td>Built for time-series: <code>bin()</code>, <code>make-series</code>, anomaly functions, <code>render timechart</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>Your Fabric workspace <code>rrdata-&lt;yourname&gt;</code> on the trial (<a href="minor-02-student-lakehouse.html">N2</a>, steps 1–2).</li>
+    <li>Your resource group and the Azure CLI (<a href="../setup/azure-home.html">S3</a>), and you've read <a href="../setup/costs.html">S4</a>: <strong>Event Hubs bills per hour while the namespace exists.</strong> Plan to build, watch and delete in one sitting.</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">How this release was tested</span>
+    The handbook's rule is to test without creating cloud resources, so here is exactly what ran. The event generator and the answer sheet ran for real; the stream is identical every time. <code>producer.py</code> ran against a <strong>fake Event Hubs client and a fake clock</strong>: it started on a whole minute, sent each second's events in one batch at that second, sent all 2,892 events, and the per-minute counts matched the answer sheet exactly. The real SDK client was created from the settings (no network call), and the dry run wrote valid JSON lines. <strong>Not run</strong>: Event Hubs, Fabric, the KQL and the Stream Analytics query. No KQL engine runs locally, so check the alert table in KQL against <code>local_twin.py</code> yourself. That check is part of the project. The portal steps follow Microsoft's documentation, December 2026.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow one order from the shop to the operations room's screen.">
+    <svg viewBox="0 0 920 400" role="img" aria-label="Architecture: producer.py sends events to Event Hubs; a Fabric eventstream writes them to an Eventhouse table; KQL queries and a Real-Time Dashboard read the table">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="190" height="360" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="215" y="20" width="200" height="360" rx="14"/><text class="zone-label" x="231" y="42">Azure</text>
+      <rect class="zone" x="430" y="20" width="480" height="360" rx="14"/><text class="zone-label" x="446" y="42">Fabric workspace rrdata-&lt;yourname&gt;</text>
+
+      <g class="node local" id="r-ev"><rect x="30" y="65" width="150" height="60" rx="12"/><text x="105" y="91" text-anchor="middle">🎲 events.py</text><text class="sub" x="105" y="110" text-anchor="middle">sale · outage</text></g>
+      <g class="node local" id="r-prod"><rect x="30" y="150" width="150" height="60" rx="12"/><text x="105" y="176" text-anchor="middle">📤 producer.py</text><text class="sub" x="105" y="195" text-anchor="middle">real time, 15 min</text></g>
+      <g class="node local" id="r-twin"><rect x="30" y="300" width="150" height="60" rx="12"/><text x="105" y="326" text-anchor="middle">🧮 local_twin.py</text><text class="sub" x="105" y="345" text-anchor="middle">which minutes alert</text></g>
+      <g class="node secret" id="r-id"><rect x="30" y="225" width="150" height="55" rx="12"/><text x="105" y="249" text-anchor="middle">🎫 Entra token</text><text class="sub" x="105" y="266" text-anchor="middle">Data Sender role</text></g>
+
+      <g class="node azure" id="r-hub"><rect x="230" y="130" width="170" height="100" rx="12"/><text x="315" y="158" text-anchor="middle">📨 Event Hubs</text><text class="sub" x="315" y="180" text-anchor="middle">evh-rrdata-…/orders</text><text class="sub" x="315" y="198" text-anchor="middle">Basic · $Default</text><text class="sub" x="315" y="216" text-anchor="middle">keeps events 1 day</text></g>
+      <g class="node secret" id="r-sas"><rect x="230" y="270" width="170" height="55" rx="12"/><text x="315" y="294" text-anchor="middle">🔑 Listen-only key</text><text class="sub" x="315" y="311" text-anchor="middle">for Fabric to read</text></g>
+
+      <g class="node azure" id="r-es"><rect x="450" y="130" width="140" height="100" rx="12"/><text x="520" y="160" text-anchor="middle">🔀 eventstream</text><text class="sub" x="520" y="182" text-anchor="middle">es_orders</text><text class="sub" x="520" y="200" text-anchor="middle">JSON in</text></g>
+      <g class="node azure" id="r-eh"><rect x="615" y="130" width="140" height="100" rx="12"/><text x="685" y="160" text-anchor="middle">🏠 Eventhouse</text><text class="sub" x="685" y="182" text-anchor="middle">eh_shopnest</text><text class="sub" x="685" y="200" text-anchor="middle">orders_live</text></g>
+      <g class="node azure" id="r-kql"><rect x="780" y="70" width="115" height="80" rx="12"/><text x="837" y="102" text-anchor="middle">🔎 KQL</text><text class="sub" x="837" y="122" text-anchor="middle">queryset</text></g>
+      <g class="node azure" id="r-dash"><rect x="780" y="200" width="115" height="100" rx="12"/><text x="837" y="232" text-anchor="middle">📺 dashboard</text><text class="sub" x="837" y="254" text-anchor="middle">auto-refresh</text><text class="sub" x="837" y="272" text-anchor="middle">alerts tile</text></g>
+
+      <path class="link" id="rl-ep" d="M105,125 L105,150"/>
+      <path class="link" id="rl-ph" d="M180,180 L230,180"/>
+      <path class="link" id="rl-ip" d="M105,225 L105,210"/>
+      <path class="link" id="rl-he" d="M400,180 L450,180"/>
+      <path class="link" id="rl-se" d="M400,295 C430,295 440,230 470,230"/>
+      <path class="link" id="rl-ee" d="M590,180 L615,180"/>
+      <path class="link" id="rl-ek" d="M755,160 C770,150 770,115 780,112"/>
+      <path class="link" id="rl-ed" d="M755,200 C770,210 770,245 780,250"/>
+      <path class="link" id="rl-td" d="M180,330 C450,390 700,370 790,300"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["r-ev","rl-ep","r-prod"],"text":"<b>events.py</b> creates 15 minutes of ShopNest orders, the same every time: about 2 a second, four times that during a <b>flash sale</b> in minutes 5–7, and a <b>UPI outage</b> in minutes 10–11."},
+        {"on":["r-id","rl-ip","r-prod","rl-ph","r-hub"],"text":"<b>producer.py</b> sends each second's orders when that second arrives, signed in with your Entra identity. The <b>Azure Event Hubs Data Sender</b> role allows sending and nothing else."},
+        {"on":["r-hub","rl-he","r-es","r-sas","rl-se"],"text":"Event Hubs holds the events for a day. The <b>eventstream</b> reads them through the <b>$Default</b> consumer group, with a key that can only <b>listen</b> on this one hub."},
+        {"on":["r-es","rl-ee","r-eh"],"text":"The eventstream writes every event into the <b>orders_live</b> table in a KQL database inside the <b>Eventhouse</b>, a few seconds after it was sent."},
+        {"on":["r-eh","rl-ek","r-kql"],"text":"<b>KQL</b> groups orders into one-minute bins by <b>event time</b>, works out failure rates per payment method, and flags unusual minutes."},
+        {"on":["r-eh","rl-ed","r-dash"],"text":"The <b>Real-Time Dashboard</b> shows those queries as tiles and refreshes itself, so the operations room sees the sale and the outage as they happen."},
+        {"on":["r-twin","rl-td","r-dash"],"text":"<b>local_twin.py</b> works out the same numbers on your laptop. The alerts tile must show exactly the minutes it lists."}
+      ]
+    </script>
+    <figcaption>N3 architecture. Green: your code. Blue: Azure and Fabric. Amber: identity and keys.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Ingestion</td><td><strong>Azure Event Hubs</strong> in front</td><td>The eventstream's own custom endpoint</td><td>Event Hubs is what DP-900 names and what companies already run. It decouples senders from readers: Fabric, Stream Analytics and an archive can all read the same hub. (A custom endpoint is a fine shortcut when Fabric is the only reader.)</td></tr>
+        <tr><td>Processing and storage</td><td><strong>Eventstream → Eventhouse</strong>, KQL</td><td>Azure Stream Analytics; Spark Structured Streaming</td><td>The Eventhouse keeps <em>every</em> event, so you can ask new questions later. A Stream Analytics job only outputs the answers to the questions you wrote in advance. See the comparison below.</td></tr>
+        <tr><td>Tier</td><td><strong>Basic</strong></td><td>Standard</td><td>One reader and one day of history are enough here. Standard (about twice the price) gives 20 consumer groups, 7 days, the Kafka protocol and Capture to a data lake.</td></tr>
+        <tr><td>Sender sign-in</td><td><strong>Entra ID</strong> + Data Sender role</td><td>A connection string with a SAS key</td><td>No secret on the laptop. The role can send, and can't read or manage anything.</td></tr>
+        <tr><td>Reader sign-in</td><td>A <strong>Listen-only</strong> SAS policy on the hub</td><td>The namespace's RootManageSharedAccessKey; workspace identity</td><td>The eventstream's basic connector needs a key. The root key can do anything to every hub; a Listen-only key on one hub can only read it, and it disappears when you delete the namespace.</td></tr>
+        <tr><td>Grouping</td><td>By <strong>event time</strong>, 1-minute tumbling windows</td><td>By arrival time</td><td>A minute's orders that arrive a few seconds late still count in the minute they happened.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>shopnest-live-orders/
+├── .env.example        ← copy to .env: namespace and hub name, no keys
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── events.py           ← 15 minutes of orders, with a sale and an outage
+├── local_twin.py       ← the answer sheet: per-minute numbers and alerts
+├── producer.py         ← send them to Event Hubs in real time
+├── kql/
+│   └── queries.kql     ← dashboard and alert queries
+└── asa/
+    └── query.asaql     ← the same alert in Stream Analytics, to compare</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the project folder and files, and look at the stream first.</strong> Name the folder <code>shopnest-live-orders</code>.
+      <pre data-file="requirements.txt"><code><!--code:minor-03-live-orders/requirements.txt-->azure-eventhub&gt;=5.12,&lt;6
+azure-identity&gt;=1.19,&lt;2
+python-dotenv&gt;=1.0,&lt;2<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:minor-03-live-orders/.gitignore--># Secrets and settings - never commit
+.env
+
+# Generated by producer.py --dry-run (rebuild any time)
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:minor-03-live-orders/.env.example--># Copy this file to .env and replace the placeholder values.
+# .env is listed in .gitignore - it never goes to GitHub. No keys here: run `az login`.
+
+# Portal -&gt; your Event Hubs namespace -&gt; Overview -&gt; "Host name"
+EVENTHUB_NAMESPACE=evh-rrdata-&lt;yourname&gt;.servicebus.windows.net
+EVENTHUB_NAME=orders<!--/code--></code></pre>
+      <pre data-file="events.py"><code class="lang-py"><!--code:minor-03-live-orders/events.py-->"""
+events.py - 15 minutes of ShopNest order events, the same every time (seed 2027).
+
+Minute by minute it's a normal morning, except:
+  minutes 5-7   FLASH SALE: about four times as many orders, mostly Electronics
+  minutes 10-11 UPI OUTAGE: most UPI payments fail
+The monitor you build must make both of these obvious within a minute.
+
+Each event is a small JSON document, for example:
+{"event_id": "E000123", "offset_s": 61.4, "order_id": "SN-80123", "city": "Pune",
+ "category": "Kitchen", "amount_inr": 1499, "payment_method": "UPI", "status": "placed"}
+offset_s is seconds after the start. producer.py turns it into a real event_time.
+"""
+
+import random
+
+MINUTES = 15
+BASE_PER_SECOND = 2.0
+FLASH_SALE = range(5, 8)        # minutes 5, 6, 7
+UPI_OUTAGE = range(10, 12)      # minutes 10, 11
+
+CITIES = ["Bengaluru", "Mumbai", "Delhi", "Pune", "Hyderabad", "Chennai", "Kolkata", "Jaipur"]
+CITY_WEIGHTS = [20, 18, 17, 12, 12, 10, 6, 5]
+CATEGORIES = {  # category: (weight, low price, high price)
+    "Electronics": (20, 999, 24999), "Fashion": (30, 299, 2999), "Kitchen": (20, 199, 4999),
+    "Books": (15, 149, 899), "Beauty": (15, 149, 1999),
+}
+PAYMENTS = ["UPI", "Card", "COD", "Wallet"]
+PAYMENT_WEIGHTS = [55, 25, 12, 8]
+
+
+def generate(seed: int = 2027) -&gt; list[dict]:
+    rng = random.Random(seed)
+    events, n = [], 0
+    for second in range(MINUTES * 60):
+        minute = second // 60
+        rate = BASE_PER_SECOND * (4 if minute in FLASH_SALE else 1)
+        count = sum(rng.random() &lt; rate / 12 for _ in range(12))  # 0-12 events, averaging `rate`
+        for fraction in sorted(rng.randrange(1000) for _ in range(count)):   # in time order within the second
+            n += 1
+            flash = minute in FLASH_SALE
+            cat_weights = [w * (6 if flash and c == "Electronics" else 1) for c, (w, _, _) in CATEGORIES.items()]
+            category = rng.choices(list(CATEGORIES), cat_weights)[0]
+            _, low, high = CATEGORIES[category]
+            amount = round(rng.uniform(low, high) * (0.7 if flash else 1)) // 10 * 10 + 9   # prices end in 9
+            payment = rng.choices(PAYMENTS, PAYMENT_WEIGHTS)[0]
+            fail_chance = 0.70 if (minute in UPI_OUTAGE and payment == "UPI") else 0.03
+            if payment == "COD":
+                fail_chance = 0.0                                     # nothing to fail: paid on delivery
+            events.append({
+                "event_id": f"E{n:06d}",
+                "offset_s": second + fraction / 1000,
+                "order_id": f"SN-{80000 + n}",
+                "city": rng.choices(CITIES, CITY_WEIGHTS)[0],
+                "category": category,
+                "amount_inr": amount,
+                "payment_method": payment,
+                "status": "payment_failed" if rng.random() &lt; fail_chance else "placed",
+            })
+    return events
+
+
+if __name__ == "__main__":
+    ev = generate()
+    print(f"{len(ev)} events over {MINUTES} minutes. First one:\n{ev[0]}")<!--/code--></code></pre>
+      <pre data-file="local_twin.py"><code class="lang-py"><!--code:minor-03-live-orders/local_twin.py-->"""
+local_twin.py - the answer sheet: what the live dashboard SHOULD show, worked out in plain Python.
+
+Run:  python local_twin.py
+It uses the same events as producer.py, grouped into 1-minute tumbling windows,
+exactly like the KQL in kql/queries.kql and the Stream Analytics query in asa/.
+"""
+
+from collections import Counter, defaultdict
+
+import events
+
+ALERT_FAILURE_RATE = 0.20     # alert when more than 20% of a minute's orders fail payment...
+ALERT_MIN_ORDERS = 30         # ...and the minute had enough orders to mean something
+SPIKE_FACTOR = 2.0            # flag a minute with more than twice the median orders per minute
+
+
+def per_minute(evs: list[dict]) -&gt; list[dict]:
+    buckets = defaultdict(list)
+    for e in evs:
+        buckets[int(e["offset_s"] // 60)].append(e)
+    rows = []
+    for minute in sorted(buckets):
+        b = buckets[minute]
+        failed = sum(e["status"] == "payment_failed" for e in b)
+        upi = [e for e in b if e["payment_method"] == "UPI"]
+        rows.append({
+            "minute": minute,
+            "orders": len(b),
+            "failed": failed,
+            "failure_rate": failed / len(b),
+            "upi_failure_rate": sum(e["status"] == "payment_failed" for e in upi) / len(upi) if upi else 0.0,
+            "sales_inr": sum(e["amount_inr"] for e in b if e["status"] == "placed"),
+            "top_category": Counter(e["category"] for e in b).most_common(1)[0][0],
+        })
+    return rows
+
+
+def alerts(rows: list[dict]) -&gt; list[str]:
+    counts = sorted(r["orders"] for r in rows)
+    median = counts[len(counts) // 2]
+    out = []
+    for r in rows:
+        if r["orders"] &gt; SPIKE_FACTOR * median:
+            out.append(f"minute {r['minute']:&gt;2}: ORDER SPIKE ({r['orders']} orders, median {median}; top: {r['top_category']})")
+        if r["orders"] &gt;= ALERT_MIN_ORDERS and r["failure_rate"] &gt; ALERT_FAILURE_RATE:
+            out.append(f"minute {r['minute']:&gt;2}: PAYMENT FAILURES {r['failure_rate']:.0%} (UPI {r['upi_failure_rate']:.0%})")
+    return out
+
+
+if __name__ == "__main__":
+    evs = events.generate()
+    rows = per_minute(evs)
+    print(f"{len(evs)} events · {sum(r['failed'] for r in rows)} failed payments · "
+          f"₹{sum(r['sales_inr'] for r in rows):,} placed\n")
+    print(f"{'min':&gt;3}{'orders':&gt;8}{'failed':&gt;8}{'fail %':&gt;8}{'UPI fail %':&gt;11}{'sales ₹':&gt;12}  top category")
+    for r in rows:
+        print(f"{r['minute']:&gt;3}{r['orders']:&gt;8}{r['failed']:&gt;8}{r['failure_rate']:&gt;8.0%}{r['upi_failure_rate']:&gt;11.0%}"
+              f"{r['sales_inr']:&gt;12,}  {r['top_category']}")
+    print("\nAlerts the monitor should raise:")
+    for a in alerts(rows):
+        print("  ⚠️ ", a)<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python local_twin.py</code></pre>
+      <div class="you-should-see"><code>2892 events · 171 failed payments · ₹13,243,899 placed</code>, a 15-row table, and five alerts: <b>ORDER SPIKE</b> in minutes 5, 6 and 7 (480–503 orders against a median of 122, top category Electronics) and <b>PAYMENT FAILURES</b> in minutes 10 (37%, UPI 69%) and 11 (43%, UPI 77%). This is what your dashboard must show.</div>
+    </li>
+
+    <li><strong>Create the Event Hubs namespace and hub.</strong> Portal → <b>Event Hubs</b> → <b>Create</b>: resource group <code>rg-rrdata-&lt;yourname&gt;</code>, namespace <code>evh-rrdata-&lt;yourname&gt;</code>, your usual region, pricing tier <b>Basic</b>, throughput units <b>1</b> → <b>Review + create</b> → <b>Create</b>. When it's ready: <b>+ Event Hub</b> → name <code>orders</code>, partition count <b>2</b>, retention <b>1 hour</b> (or the shortest offered) → <b>Create</b>.
+      <div class="you-should-see">the namespace's <b>Overview</b> with a <b>Host name</b> like <code>evh-rrdata-priya.servicebus.windows.net</code>, and <code>orders</code> under <b>Event Hubs</b>. Put the host name in <code>.env</code>.</div>
+    </li>
+
+    <li><strong>Let yourself send, without a key.</strong>
+      <pre data-shell="Terminal"><code class="lang-sh">az login
+ME=$(az ad signed-in-user show --query id -o tsv)
+SCOPE=$(az eventhubs namespace show -n evh-rrdata-&lt;yourname&gt; -g rg-rrdata-&lt;yourname&gt; --query id -o tsv)
+az role assignment create --assignee-object-id $ME --assignee-principal-type User --role "Azure Event Hubs Data Sender" --scope $SCOPE</code></pre>
+      <p>On Windows PowerShell write <code>$ME = az ad signed-in-user show --query id -o tsv</code> (and the same for <code>$SCOPE</code>). Being Owner of the subscription lets you manage the namespace, not send data to it.</p>
+    </li>
+
+    <li><strong>Make a Listen-only key for Fabric.</strong> The namespace → <b>Event Hubs</b> → <code>orders</code> → <b>Settings</b> → <b>Shared access policies</b> → <b>+ Add</b> → name <code>fabric-listen</code>, tick <b>Listen</b> only → <b>Create</b>. Open it and keep the page open: you need the <b>Primary key</b> in step 6.
+      <div class="callout warn"><span class="title">The only key in the handbook</span>Fabric's Event Hubs connector at the basic level signs in with a shared access key. This one can only <em>read</em> one hub. Never put it in your code or <code>.env</code>, never paste it in a chat or screenshot, and it dies when you delete the namespace at the end.</div>
+    </li>
+
+    <li><strong>Create the Eventhouse.</strong> In Fabric, workspace <code>rrdata-&lt;yourname&gt;</code> → <b>+ New item</b> → <b>Eventhouse</b> → name <code>eh_shopnest</code> → <b>Create</b>.
+      <div class="you-should-see">the Eventhouse with a KQL database of the same name, <code>eh_shopnest</code>, and no tables yet.</div>
+    </li>
+
+    <li><strong>Create the eventstream: Event Hubs in, Eventhouse out.</strong> <b>+ New item</b> → <b>Eventstream</b> → <code>es_orders</code> → <b>Create</b>.
+      <ul>
+        <li><strong>Source:</strong> <b>Connect data sources</b> (or <b>Add source</b>) → <b>Azure Event Hubs</b> → <b>Connect</b> → <b>New connection</b>: namespace <code>evh-rrdata-&lt;yourname&gt;</code>, event hub <code>orders</code>, authentication <b>Shared Access Key</b>, key name <code>fabric-listen</code>, key = the primary key from step 4 → <b>Connect</b>. Consumer group <b>$Default</b>, data format <b>Json</b> → <b>Next</b> → <b>Add</b>.</li>
+        <li><strong>Destination:</strong> <b>Add destination</b> → <b>Eventhouse</b>: ingestion mode <b>Event processing before ingestion</b>, workspace <code>rrdata-&lt;yourname&gt;</code>, Eventhouse <code>eh_shopnest</code>, KQL database <code>eh_shopnest</code>, destination table <b>Create new</b> → <code>orders_live</code>, input data format <b>Json</b> → <b>Save</b>.</li>
+      </ul>
+      Connect the stream node to the destination if the editor hasn't, then <b>Publish</b>.
+      <div class="you-should-see">source, stream and destination nodes, all green after a moment. The table is created when the first events arrive.</div>
+    </li>
+
+    <li><strong>Try the producer without Azure, then for real.</strong>
+      <pre data-file="producer.py"><code class="lang-py"><!--code:minor-03-live-orders/producer.py-->"""
+producer.py - play ShopNest's 15 minutes of orders into Azure Event Hubs, in real time.
+
+Run:  python producer.py --dry-run     no Azure: write data/events.jsonl and show what would be sent
+      python producer.py               send for real (about 15 minutes; Ctrl+C stops it)
+
+Sign-in is keyless (az login). Your account needs the role "Azure Event Hubs Data Sender"
+on the namespace: Owner or Contributor alone is NOT enough to send data.
+"""
+
+import argparse
+import json
+import os
+import time
+from datetime import datetime, timedelta, timezone
+from itertools import groupby
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+import events
+
+load_dotenv()
+HERE = Path(__file__).parent
+
+
+def stamp(evs: list[dict], start: datetime) -&gt; list[dict]:
+    """Turn offset_s into a real event_time (UTC, ISO 8601), the column every query groups by."""
+    return [{"event_time": (start + timedelta(seconds=e["offset_s"])).isoformat(timespec="milliseconds"),
+             **{k: v for k, v in e.items() if k != "offset_s"}} for e in evs]
+
+
+def dry_run(evs: list[dict]) -&gt; Path:
+    start = datetime(2027, 1, 8, 4, 30, tzinfo=timezone.utc)      # 10:00 in India
+    out = HERE / "data" / "events.jsonl"
+    out.parent.mkdir(exist_ok=True)
+    with out.open("w", encoding="utf-8", newline="\n") as f:
+        for e in stamp(evs, start):
+            f.write(json.dumps(e) + "\n")
+    return out
+
+
+def make_client():
+    from azure.eventhub import EventHubProducerClient          # imported here so --dry-run needs no Azure library
+    from azure.identity import DefaultAzureCredential
+    namespace = os.getenv("EVENTHUB_NAMESPACE", "").strip()
+    hub = os.getenv("EVENTHUB_NAME", "orders").strip()
+    if not namespace:
+        raise SystemExit("Set EVENTHUB_NAMESPACE in .env, for example evh-rrdata-priya.servicebus.windows.net")
+    if not namespace.endswith(".servicebus.windows.net"):
+        namespace += ".servicebus.windows.net"
+    return EventHubProducerClient(fully_qualified_namespace=namespace, eventhub_name=hub,
+                                  credential=DefaultAzureCredential(exclude_interactive_browser_credential=True))
+
+
+def send_live(evs: list[dict], client, sleep=time.sleep, now=lambda: datetime.now(timezone.utc)) -&gt; int:
+    """Send each second's events when that second arrives, so event_time is close to 'now'."""
+    from azure.eventhub import EventData
+    start = (now() + timedelta(minutes=1)).replace(second=0, microsecond=0)   # the next whole minute, so the
+    print(f"Starting at {start:%H:%M:%S} UTC ({(start - now()).total_seconds():.0f} s from now)")  # bins line up
+    sleep(max(0.0, (start - now()).total_seconds()))
+    sent = 0
+    with client:
+        for second, group in groupby(stamp(evs, start), key=lambda e: int(
+                (datetime.fromisoformat(e["event_time"]) - start).total_seconds())):
+            wait = (start + timedelta(seconds=second) - now()).total_seconds()
+            if wait &gt; 0:
+                sleep(wait)
+            batch = client.create_batch()
+            for e in group:
+                batch.add(EventData(json.dumps(e)))
+                sent += 1
+            client.send_batch(batch)
+            if second % 60 == 0:
+                print(f"minute {second // 60:&gt;2}: {sent:,} events sent")
+    return sent
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    parser.add_argument("--dry-run", action="store_true", help="write data/events.jsonl instead of sending")
+    args = parser.parse_args()
+    evs = events.generate()
+    if args.dry_run:
+        path = dry_run(evs)
+        print(f"Wrote {len(evs):,} events to {path.relative_to(HERE)}. First one:")
+        print(path.read_text(encoding="utf-8").splitlines()[0])
+    else:
+        try:
+            total = send_live(evs, make_client())
+            print(f"Done: {total:,} events sent.")
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        except Exception as exc:
+            text = str(exc)
+            if "Unauthorized" in text or "401" in text or "InvalidSignature" in text:
+                raise SystemExit("🔑 Not allowed to send. Give your account the role 'Azure Event Hubs Data Sender' on "
+                                 "the namespace (Access control (IAM)), wait two minutes, then try again.")
+            if "getaddrinfo" in text or "Name or service not known" in text or "No such host" in text:
+                raise SystemExit("🌐 Namespace not found. Check EVENTHUB_NAMESPACE in .env.")
+            if "could not be found" in text or "NotFound" in text:
+                raise SystemExit("🔍 No event hub with that name. Check EVENTHUB_NAME in .env (default: orders).")
+            raise<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python producer.py --dry-run
+python producer.py</code></pre>
+      <div class="you-should-see">the dry run writes <code>data/events.jsonl</code> (2,892 lines). The real run says <code>Starting at HH:MM:00 UTC (… s from now)</code>, then <code>minute  0: … events sent</code> once a minute for 15 minutes. Leave it running and carry on: you build the queries while the data flows. In the eventstream, the stream node's <b>Data preview</b> shows events arriving.</div>
+    </li>
+
+    <li><strong>Ask KQL.</strong> Open the KQL database <code>eh_shopnest</code> → <b>Query with code</b> (or the queryset <code>eh_shopnest_queryset</code> that the Eventhouse created). Paste one query at a time from <code>queries.kql</code>, put the cursor in it, and <b>Run</b>.
+      <pre data-file="kql/queries.kql"><code><!--code:minor-03-live-orders/kql/queries.kql-->// queries.kql - ask the live orders table questions in KQL (Kusto Query Language).
+// Paste one query at a time into a KQL queryset, or use them as Real-Time Dashboard tiles.
+// The table is the one your eventstream writes to: orders_live.
+// todatetime() makes sure event_time is a datetime even if it arrived as text.
+
+// 1. Is anything arriving? The ten newest events
+orders_live
+| extend t = todatetime(event_time)
+| top 10 by t desc
+
+// 2. Orders per minute (tile: line chart). The flash sale is the hump in minutes 5-7.
+orders_live
+| extend t = todatetime(event_time)
+| where t &gt; ago(30m)
+| summarize orders = count() by minute = bin(t, 1m)
+| render timechart
+
+// 3. Payment failure rate per minute, UPI against the rest (tile: line chart)
+orders_live
+| extend t = todatetime(event_time)
+| where t &gt; ago(30m)
+| summarize failure_pct = round(100.0 * countif(status == "payment_failed") / count(), 1)
+    by minute = bin(t, 1m), method = iff(payment_method == "UPI", "UPI", "Other")
+| render timechart
+
+// 4. Alerts: the same two rules as local_twin.py (tile: table)
+let per_minute = orders_live
+    | extend t = todatetime(event_time)
+    | where t &gt; ago(30m)
+    | summarize orders = count(), failed = countif(status == "payment_failed") by minute = bin(t, 1m);
+let median_orders = toscalar(per_minute | summarize percentile(orders, 50));
+per_minute
+| extend failure_rate = round(1.0 * failed / orders, 2)
+| extend alert = case(orders &gt; 2 * median_orders, "ORDER SPIKE",
+                      orders &gt;= 30 and failure_rate &gt; 0.20, "PAYMENT FAILURES", "")
+| where alert != ""
+| order by minute asc
+
+// 5. Let KQL find the odd minutes for you (built-in anomaly detection)
+orders_live
+| extend t = todatetime(event_time)
+| where t &gt; ago(30m)
+| make-series orders = count() default = 0 on t step 1m
+| extend anomalies = series_decompose_anomalies(orders, 1.5)
+| render anomalychart with (anomalycolumns = anomalies)
+
+// 6. Sales in the last 5 minutes by category (tile: bar chart)
+orders_live
+| extend t = todatetime(event_time)
+| where t &gt; ago(5m) and status == "placed"
+| summarize sales_inr = sum(toint(amount_inr)) by category
+| order by sales_inr desc
+
+// 7. Top cities in the last 5 minutes (tile: table)
+orders_live
+| extend t = todatetime(event_time)
+| where t &gt; ago(5m)
+| summarize orders = count(), failed = countif(status == "payment_failed") by city
+| top 5 by orders
+
+// 8. How "real-time" is real time? Seconds between the order and its arrival in the table
+orders_live
+| extend t = todatetime(event_time)
+| where t &gt; ago(30m)
+| extend delay_s = (ingestion_time() - t) / 1s
+| summarize avg_delay_s = round(avg(delay_s), 1), p95_delay_s = round(percentile(delay_s, 95), 1)<!--/code--></code></pre>
+      <div class="you-should-see">Query 1 shows the newest orders. Query 2's line climbs to about 500 a minute for three minutes, then drops back. Query 3's UPI line jumps to around 70% for two minutes while "Other" stays low. Query 8 shows an average delay of a few seconds: that's "real time", measured.</div>
+    </li>
+
+    <li><strong>Build the Real-Time Dashboard.</strong> <b>+ New item</b> → <b>Real-Time Dashboard</b> → <code>rtd_live_orders</code>. <b>+ Add data source</b> (or <b>New data source</b>) → <b>KQL Database</b> → <code>eh_shopnest</code>. Then <b>Add tile</b> four times, pasting a query and choosing a visual each time:
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tile</th><th>Query</th><th>Visual</th></tr></thead>
+          <tbody>
+            <tr><td>Orders per minute</td><td>2</td><td>Line chart</td></tr>
+            <tr><td>Payment failure %, UPI vs other</td><td>3</td><td>Line chart</td></tr>
+            <tr><td>Alerts</td><td>4</td><td>Table</td></tr>
+            <tr><td>Sales by category, last 5 minutes</td><td>6</td><td>Bar chart</td></tr>
+          </tbody>
+        </table>
+      </div>
+      In the dashboard's <b>Manage</b> tab, turn on <b>Auto refresh</b> at the shortest interval offered, then <b>Save</b>.
+      <div class="you-should-see">the tiles updating on their own while the producer runs. After minute 12 the alerts tile lists exactly five minutes: three <b>ORDER SPIKE</b> and two <b>PAYMENT FAILURES</b>, the same as <code>local_twin.py</code>. (KQL's minutes are clock times; the producer started on a whole minute, so minute 0 is its start time.)</div>
+    </li>
+
+    <li><strong>Compare with Stream Analytics.</strong> You don't need to create this job. Read it and compare it with query 4:
+      <pre data-file="asa/query.asaql"><code class="lang-sql"><!--code:minor-03-live-orders/asa/query.asaql-->-- query.asaql - the same alert rule written for Azure Stream Analytics (for comparison only).
+-- A Stream Analytics job reads the event hub (input alias: orders-in), and writes
+-- every minute's numbers to one output and only the alerts to another.
+-- You don't need to create this job: the page compares it with Fabric Real-Time Intelligence.
+
+WITH per_minute AS (
+    SELECT
+        System.Timestamp() AS window_end,                       -- the end of each 1-minute window
+        COUNT(*) AS orders,
+        SUM(CASE WHEN status = 'payment_failed' THEN 1 ELSE 0 END) AS failed,
+        SUM(CASE WHEN status = 'placed' THEN CAST(amount_inr AS bigint) ELSE 0 END) AS sales_inr
+    FROM [orders-in] TIMESTAMP BY event_time                    -- use the order's time, not arrival time
+    GROUP BY TumblingWindow(minute, 1)                          -- back-to-back, non-overlapping minutes
+)
+
+-- Output 1: every minute (for a dashboard)
+SELECT window_end, orders, failed, sales_inr
+INTO [minutes-out]
+FROM per_minute
+
+-- Output 2: only the minutes that break the payment rule (for an alert)
+SELECT window_end, orders, failed, CAST(failed AS float) / orders AS failure_rate
+INTO [alerts-out]
+FROM per_minute
+WHERE orders &gt;= 30 AND CAST(failed AS float) / orders &gt; 0.2<!--/code--></code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th>Azure Stream Analytics</th><th>Fabric Real-Time Intelligence</th></tr></thead>
+          <tbody>
+            <tr><td>What you write</td><td>One SQL-like query, decided in advance</td><td>KQL over a table, any time</td></tr>
+            <tr><td>What's kept</td><td>Only the results you output</td><td>Every event, so new questions work on old data</td></tr>
+            <tr><td>Windows</td><td><code>TumblingWindow</code>, <code>HoppingWindow</code>, <code>SlidingWindow</code>, <code>SessionWindow</code></td><td><code>bin()</code> at query time; <code>make-series</code> for time series</td></tr>
+            <tr><td>Billing</td><td>Streaming units per hour while the job runs</td><td>Fabric capacity</td></tr>
+            <tr><td>Best for</td><td>Always-on transformations feeding other systems</td><td>Exploring, dashboards and alerts on live and recent data</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">EventHubProducerClient(fully_qualified_namespace=namespace,
+    eventhub_name=hub, credential=DefaultAzureCredential(...))</code></pre>
+      <div class="why"><p><strong>Keyless sending.</strong> Most tutorials use a connection string with a key in it. Here the client asks Entra ID for a token, and Event Hubs checks the role. Nothing secret lives on the laptop.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">batch = client.create_batch()
+batch.add(EventData(json.dumps(e)))
+client.send_batch(batch)</code></pre>
+      <div class="why"><p><strong>Batches.</strong> Sending each event on its own is a network round trip each time. A batch sends one second's orders together, up to the size limit Event Hubs allows. At the flash sale's 8 a second this hardly matters; at 8,000 it decides whether you keep up.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">start = (now() + timedelta(minutes=1)).replace(second=0, microsecond=0)</code></pre>
+      <div class="why"><p><strong>Line the minutes up.</strong> KQL's <code>bin(t, 1m)</code> cuts at clock minutes. Starting on a whole minute makes each KQL minute equal one minute of the story, so the dashboard can be checked against the answer sheet line by line.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>| summarize orders = count(), failed = countif(status == "payment_failed")
+    by minute = bin(t, 1m)</code></pre>
+      <div class="why"><p><strong>A tumbling window in KQL.</strong> <code>bin()</code> rounds each event time down to its minute; <code>summarize … by</code> then counts per minute. Back-to-back, non-overlapping windows: the same idea as <code>TumblingWindow(minute, 1)</code> in Stream Analytics.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>| make-series orders = count() default = 0 on t step 1m
+| extend anomalies = series_decompose_anomalies(orders, 1.5)</code></pre>
+      <div class="why"><p><strong>Let the data define "unusual".</strong> Rules need thresholds someone chose. <code>series_decompose_anomalies</code> splits the series into trend, seasonality and leftover, and flags points far from what it expected. Compare its flags with the rule-based alerts.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>| extend delay_s = (ingestion_time() - t) / 1s</code></pre>
+      <div class="why"><p><strong>Event time vs ingestion time.</strong> <code>event_time</code> is when the order happened; <code>ingestion_time()</code> is when the row landed in the table. The gap is your pipeline's real latency, and it's the number to quote in an interview.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · N3 Live Orders Monitor <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me build a beginner-friendly real-time analytics project. Explain each step.
+
+CONTEXT
+- Azure Event Hubs namespace in .env as EVENTHUB_NAMESPACE, hub EVENTHUB_NAME=orders.
+  I ran `az login` and have "Azure Event Hubs Data Sender" on the namespace.
+- A Fabric eventstream reads the hub into an Eventhouse table orders_live.
+
+FILES TO CREATE
+- events.py: deterministic (seed 2027) 15 minutes of order events, ~2/second, 4x during minutes 5-7
+  (mostly Electronics), UPI payments failing ~70% in minutes 10-11, ~3% otherwise, COD never fails.
+  Fields: event_id, offset_s, order_id, city, category, amount_inr, payment_method, status.
+- local_twin.py: per-minute orders, failed, failure rate, UPI failure rate, sales, top category;
+  alerts: orders &gt; 2 x median, or &gt;= 30 orders with failure rate &gt; 20%.
+- producer.py: --dry-run writes data/events.jsonl; otherwise start at the next whole minute and send each
+  second's events as one batch at that second, with event_time = start + offset, using
+  EventHubProducerClient(fully_qualified_namespace=…, credential=DefaultAzureCredential()).
+  Take sleep and now as parameters so it can be tested with a fake clock.
+- kql/queries.kql: newest events, orders per minute (timechart), failure % by UPI vs other,
+  the same alert rules, series_decompose_anomalies, sales by category, top cities, ingestion delay.
+- asa/query.asaql: the payment alert as a Stream Analytics query with TIMESTAMP BY and TumblingWindow.
+
+RULES
+- No connection strings or SAS keys in code or .env.
+
+DEFINITION OF DONE
+1. python local_twin.py lists spikes in minutes 5-7 and payment alerts in minutes 10-11.
+2. After python producer.py, the KQL alert query returns the same five minutes.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it slip a connection string into <code>.env</code> "for simplicity"? Does the producer group by arrival time instead of event time? Does it send all 2,892 events at once, so the dashboard shows one giant minute?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python local_twin.py</code></td><td>2,892 events, 171 failed, 5 alerts (minutes 5, 6, 7, 10, 11)</td></tr>
+        <tr><td><code>python producer.py --dry-run</code></td><td><code>data/events.jsonl</code> with 2,892 lines</td></tr>
+        <tr><td>Eventstream data preview</td><td>JSON events arriving while the producer runs</td></tr>
+        <tr><td>KQL query 2 after 15 minutes</td><td>15 bins; three around 480–503, the rest 108–129</td></tr>
+        <tr><td>KQL query 4</td><td>The same five minutes as the answer sheet</td></tr>
+        <tr><td><code>orders_live | count</code></td><td>2,892 (more if you ran the producer twice)</td></tr>
+        <tr><td>KQL query 8</td><td>An average delay of a few seconds</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary>🔑 <code>Not allowed to send</code> (Unauthorized)</summary><p>You don't have <b>Azure Event Hubs Data Sender</b> on the namespace yet, or it's less than a few minutes old (step 3). Owner or Contributor alone isn't enough.</p></details>
+  <details class="fix"><summary>🌐 <code>Namespace not found</code></summary><p>Check <code>EVENTHUB_NAMESPACE</code> in <code>.env</code>: the host name from the namespace's Overview, for example <code>evh-rrdata-priya.servicebus.windows.net</code>.</p></details>
+  <details class="fix"><summary>The eventstream source shows an error</summary><p>Check the key name is <code>fabric-listen</code> and the key is that policy's primary key, created on the <b>orders</b> hub (not the namespace). The namespace must allow public network access.</p></details>
+  <details class="fix"><summary><code>orders_live</code> doesn't exist</summary><p>The table is created when the first events reach the destination. Check the eventstream is <b>Published</b> and the producer is running.</p></details>
+  <details class="fix"><summary>The counts per minute don't match the answer sheet</summary><p>You ran the producer more than once inside the 30-minute window, so two runs overlap. Change <code>ago(30m)</code> to cover only the second run, or wait half an hour and run it again.</p></details>
+  <details class="fix"><summary><code>Failed to resolve table or column expression named 'event_time'</code></summary><p>The destination table was created from a different format. Check the destination's input format is <b>Json</b>, and look at the table's columns (<code>orders_live | getschema</code>).</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>What's the difference between batch and stream processing?</summary><p><strong>Batch</strong> processes data collected over a period, together, on a schedule. <strong>Stream</strong> processes each event as it arrives, usually in small time windows, with results in seconds.</p></details>
+  <details class="check"><summary>Which Azure service takes in high volumes of events from many senders for several readers?</summary><p><strong>Azure Event Hubs.</strong></p></details>
+  <details class="check"><summary>Which language do you use to query a KQL database in an Eventhouse?</summary><p><strong>KQL</strong> (Kusto Query Language).</p></details>
+  <details class="check"><summary>What is a tumbling window?</summary><p>Fixed-length, back-to-back time windows that don't overlap, so each event belongs to exactly one window.</p></details>
+  <details class="check"><summary>Which Azure PaaS service runs a continuous SQL-like query over a stream?</summary><p><strong>Azure Stream Analytics.</strong></p></details>
+  <details class="check"><summary>Why group by event time rather than arrival time?</summary><p>Events can arrive late or out of order. Grouping by when they happened puts each one in the right window.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li><strong>Delete the Event Hubs namespace today.</strong> It bills every hour it exists, even with no events. Portal → the namespace → <b>Delete</b>. That also kills the Listen-only key.</li>
+    <li>In Fabric, the eventstream's source will now show an error. Delete <code>es_orders</code>, or keep it as a record of what you built.</li>
+    <li><strong>Keep the Eventhouse and dashboard</strong> while the trial lasts: they cost nothing on the trial, and the data stays queryable for your screenshots.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/minor-03-live-orders/</code>, with "What I learned" in your own words.</li>
+    <li><strong>Screenshot</strong> the dashboard during the outage minutes as <code>docs/screenshot.png</code>. Make sure no key is visible.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>shopnest-live-orders</code>. Check <code>.env</code> and <code>data/</code> aren't committed.</li>
+    <li><strong>Topics</strong>: <code>real-time-analytics</code> <code>azure-event-hubs</code> <code>microsoft-fabric</code> <code>kql</code> <code>streaming</code> <code>dp-900</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Built a real-time order monitor: a keyless Python producer streams e-commerce orders into Azure Event Hubs, a Microsoft Fabric eventstream lands them in an Eventhouse, and a KQL Real-Time Dashboard shows orders per minute, payment failure rates and alerts. Verified that a planted flash sale and payment outage raised alerts in exactly the expected minutes, with a few seconds of end-to-end latency.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>"Saturday's flash sale and the UPI outage that followed were both in the data. The daily report showed them on Monday. This week I built ShopNest's live orders monitor: Event Hubs → Fabric eventstream → Eventhouse, with a KQL dashboard that flags the spike and the payment failures within a minute. My favourite KQL line: series_decompose_anomalies. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #MicrosoftFabric #KQL #DP900"</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>A map tile</h4><p>Add a tile with orders per city in the last 5 minutes (query 7) as a bar chart, then try the map visual with city coordinates.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Your own anomaly</h4><p>Change <code>events.py</code> so Kitchen orders crash in minute 13, and check that query 5 finds it.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Activator</h4><p>Use Fabric <b>Activator</b> to send an email or Teams message when the payment failure rate goes over 20%.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Transform in the stream</h4><p>Add a filter or aggregate step in the eventstream so a second table gets only failed payments.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Stream Analytics for real</h4><p>Create the Stream Analytics job from <code>asa/</code> with an Azure Blob output. Count what it costs per hour first.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>History in the lakehouse</h4><p>Add a second eventstream destination that writes every event to N2's lakehouse as a Delta table.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong><a href="minor-04-data-vault.html">N4 · Careers Data Vault (security)</a></strong>: more data, in more places, used by more people. RR Skillverse Careers holds candidates' phone numbers, PANs and salaries. Mask them, filter rows per recruiter, label the sensitive columns and audit who reads them.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

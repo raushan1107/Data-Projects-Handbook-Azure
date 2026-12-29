@@ -1,0 +1,2 @@
+# Only for the laptop side (make_history.py, expected.py). The notebook runs in Fabric, where Spark is built in.
+pandas>=2.2,<3

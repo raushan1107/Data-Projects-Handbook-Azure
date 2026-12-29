@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P2 · BrightPath Student Success Hub · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Mirror an Azure SQL database into Microsoft Fabric, stream live classroom attendance through an eventstream, score student risk with rules anyone can check, share it with row-level security, and write mentors' actions back to the operational database. DP-900, DP-700, DP-300 and PL-300 skills in one closed loop.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="major-02">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Major project · P2</p>
+  <h1>BrightPath Student Success Hub</h1>
+  <p class="lead">Students rarely announce that they're giving up. They miss one class, then three. In this project you find them while there's still time to help. You <strong>mirror</strong> BrightPath's Azure SQL database into <strong>Microsoft Fabric</strong>, stream classroom attendance <strong>live</strong>, join the two into a risk score that anyone can check by hand, and give each mentor a private list. When a mentor acts, the app writes it to the operational database, and it flows back into the report. The loop closes.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>3–5 days</span></div>
+    <div><b>Level</b><span>Advanced</span></div>
+    <div><b>Azure cost</b><span>Fabric trial + free SQL offer (mirroring can use up its allowance: see step 5)</span></div>
+    <div><b>Industry</b><span>Education</span></div>
+    <div><b>Role</b><span>DBA, engineer and analyst</span></div>
+    <div><b>DP-900</b><span>Relational, real-time and analytics together</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Asha, Senior Mentor, BrightPath Institute</span>
+    "Last term I lost Tara. Good scores, always cheerful. When I finally looked, her term attendance still said 76%, which our report marks as fine. But she'd been to one class in two weeks. By the time I rang, she had taken a job. I have twenty students. I can call three people a day. Tell me <em>which three</em>, tell me <em>why</em>, and don't let two of us call the same student. And please, only show me my own students. What they owe in fees is nobody else's business."
+  </div>
+  <p><strong>Raushan's note:</strong> "Asha isn't asking for a dashboard. She's asking for a <em>decision</em>: who do I call today? That changes the design. The data has to be fresh, the score has to explain itself, and what she does has to come back into the system. A report that nobody acts on is only decoration."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li><strong>Mirroring</strong>: six Azure SQL tables kept up to date in Fabric, with no pipeline</li>
+        <li><strong>Live attendance</strong> through a keyless eventstream endpoint, and a KQL board that names who's missing</li>
+        <li><strong>Absence from missing data</strong>: the door records who came, never who didn't</li>
+        <li>An <strong>explainable risk score</strong> with an early warning that N2's rule doesn't have</li>
+        <li>A <strong>mentor app</strong> that reads from Fabric and writes to Azure SQL</li>
+        <li>A <strong>report</strong> with row-level security and a trend over time</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I built an early-warning system for a training institute. Azure SQL is mirrored into Microsoft Fabric, live card taps go through an eventstream into an Eventhouse, and a warehouse procedure joins them and scores every student with rules a mentor can check by hand. It compares each student's last two weeks with their own earlier attendance, which caught seven fading students that a whole-term average missed. Mentors log their actions in a Streamlit app that writes to Azure SQL, and mirroring carries those back to the report. Row-level security keeps each mentor to their own students."</p>
+    </div>
+  </div>
+
+  <h3>A plan for the week</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Day</th><th>You build</th><th>You finish with</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Data, answer sheet, operational tables (steps 1–3)</td><td>A working database, and the right answers on paper</td></tr>
+        <tr><td>2</td><td>Mirroring (steps 4–5)</td><td>A row changed in Azure SQL that shows up in Fabric by itself</td></tr>
+        <tr><td>3</td><td>Eventhouse, eventstream, live lesson (steps 6–8)</td><td>A board that names 19 missing students</td></tr>
+        <tr><td>4</td><td>Risk score and mentor app (steps 9–11)</td><td>Asha's list, with reasons</td></tr>
+        <tr><td>5</td><td>Report, security, schedule (steps 12–13)</td><td>A closed loop that runs itself</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/02-core-concepts.html#oltp" target="_blank" rel="noopener"><b>Data, Decoded · Ch 02</b>Transactional workloads</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#real-time" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Real-time analytics</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#fabric" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Microsoft Fabric</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-fundamentals-stream-processing/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore fundamentals of real-time analytics</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/mirroring/azure-sql-database" target="_blank" rel="noopener"><b>Microsoft Learn</b>Mirroring Azure SQL Database</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/real-time-intelligence/event-streams/add-source-custom-app" target="_blank" rel="noopener"><b>Microsoft Learn</b>Eventstream custom endpoint</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/real-time-intelligence/event-house-onelake-availability" target="_blank" rel="noopener"><b>Microsoft Learn</b>Eventhouse OneLake availability</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/fabric/mirroring/azure-sql-database-how-to-data-security" target="_blank" rel="noopener"><b>Microsoft Learn</b>Secure mirrored databases</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: P2 build-along</a>
+  </div>
+
+  <h3>Two kinds of work, two kinds of store</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Operational: Azure SQL</th><th>Analytical: Fabric</th></tr></thead>
+      <tbody>
+        <tr><td>Typical question</td><td>"Log this call with B0068"</td><td>"Who has changed in the last two weeks?"</td></tr>
+        <tr><td>Touches</td><td>One row, read or written</td><td>Every lesson of every student, read only</td></tr>
+        <tr><td>Must be</td><td>Correct at once, for many people at the same time</td><td>Quick over a lot of history</td></tr>
+        <tr><td>Used by</td><td>The admissions system and the mentor app</td><td>The risk score and the report</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Running heavy questions on the operational database slows down the people working in it. Copying it by hand makes the data stale. <strong>Mirroring</strong> solves both: Fabric follows the database's change log and keeps a read-only copy up to date, as Delta tables in OneLake.</p>
+
+  <h3>Pipeline or mirroring?</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Pipeline (N1, P1)</th><th>Mirroring (this project)</th></tr></thead>
+      <tbody>
+        <tr><td>You build</td><td>Copies, schedules, error handling</td><td>Nothing: pick the tables</td></tr>
+        <tr><td>Freshness</td><td>As often as you schedule it</td><td>Close to real time</td></tr>
+        <tr><td>Changes on the way</td><td>Any</td><td>None: an exact copy</td></tr>
+        <tr><td>Best for</td><td>Files, many source types, reshaping</td><td>Following a supported database closely</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>The rule that would have saved Tara</h3>
+  <p>N2 flagged a student when their <em>whole-term</em> attendance fell below 75%. An average has a long memory: ten good weeks hide two bad ones. This project adds one question, <strong>"how do the last two weeks compare with the same student's earlier weeks?"</strong></p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student (15 March)</th><th>Whole term</th><th>Before</th><th>Last two weeks</th><th>N2's rule</th><th>The hub</th></tr></thead>
+      <tbody>
+        <tr><td>B0068 · Meera Singh</td><td>76.0%</td><td>94.7%</td><td><strong>16.7%</strong></td><td>Fine</td><td>High</td></tr>
+        <tr><td>B0110 · Aditya Verma</td><td>80.0%</td><td>94.7%</td><td><strong>33.3%</strong></td><td>Fine</td><td>High</td></tr>
+        <tr><td>B0085 · Riya Sharma</td><td>76.0%</td><td>89.5%</td><td><strong>33.3%</strong></td><td>Fine</td><td>High</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Seventeen students are dropping. N2's rule misses seven of them.</p>
+
+  <div class="callout warn">
+    <span class="title">A score about people needs limits</span>
+    This score decides who gets a <em>phone call</em>. It must never decide who passes, who gets a place, or who is told that they'll fail. A drop can mean illness, a new job or a death in the family, and the data knows none of that. So every point has a reason that the mentor can read, no rule uses city, gender or name, and a person makes every decision. Put the same limits in writing for your client.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure SQL Database</strong> (M3's <code>brightpath</code>)</td><td>Students, lessons, scores, fees, actions</td><td>The system of record. The hub gets its own schema beside M3's tables.</td></tr>
+        <tr><td><strong>Fabric Mirroring</strong></td><td>A live copy for analytics</td><td>No pipeline to build, and Microsoft doesn't charge for the replication compute</td></tr>
+        <tr><td><strong>Eventstream</strong>, custom endpoint</td><td>The front door for taps</td><td>Speaks the Event Hubs protocol, so N3's code works, with no namespace billed by the hour</td></tr>
+        <tr><td><strong>Eventhouse</strong> + KQL</td><td>Attendance, live and history</td><td>Built for time-stamped events (N3)</td></tr>
+        <tr><td><strong>Fabric Warehouse</strong> + T-SQL</td><td>The risk score</td><td>One statement can join the mirror, the events and its own tables</td></tr>
+        <tr><td><strong>Streamlit</strong> + mssql-python</td><td>The mentor app</td><td>One connection helper for both stores: they speak the same language</td></tr>
+        <tr><td><strong>Power BI</strong></td><td>Report and row-level security</td><td>As in P1</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>A Fabric trial with <strong>at least a week left</strong> (<a href="minor-02-student-lakehouse.html">N2</a>).</li>
+    <li>Your M3 server and its <code>brightpath</code> database, with you as Microsoft Entra admin (<a href="mini-03-azure-sql.html">M3</a>).</li>
+    <li>You've done <a href="minor-03-live-orders.html">N3</a>: you can explain an eventstream and read simple KQL.</li>
+    <li>You've done <a href="major-01-analytics-platform.html">P1</a>, or you're comfortable creating a warehouse, a semantic model and a role.</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">How this release was tested</span>
+    The handbook's rule is to test without creating cloud resources, so here is exactly what ran. The operational tables, the <strong>risk procedure</strong> and the write-back procedure <strong>ran for real on SQL Server 2022</strong>, on temporary tables loaded from the generated files. For both dates, all 120 students had the same level, points and reasons as <code>expected.py</code>. A logged action appeared in the next refresh, and two bad ones were refused. <code>tap_in.py</code> ran with a fake clock and a fake client: all 101 taps left on time. The app ran against simulated stores for all six mentors, including an empty note and a failed login. <strong>Not run</strong>: anything in Fabric or Power BI (mirroring, the eventstream, KQL, the shortcuts, DAX and roles). Microsoft documents the custom endpoint's Entra sign-in with a Java sample; the Python client uses the same protocol, but this release didn't try it against a live endpoint. The portal steps follow Microsoft's documentation, December 2026.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow one absence from an empty chair to a phone call, and back.">
+    <svg viewBox="0 0 920 470" role="img" aria-label="Architecture: Azure SQL is mirrored into Fabric, live taps go through an eventstream to an Eventhouse, a warehouse scores risk, and a mentor app writes actions back to Azure SQL">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="195" height="430" rx="14"/><text class="zone-label" x="26" y="42">BrightPath</text>
+      <rect class="zone" x="220" y="20" width="690" height="430" rx="14"/><text class="zone-label" x="236" y="42">Fabric workspace rrdata-success-&lt;yourname&gt; · OneLake</text>
+
+      <g class="node azure" id="q-sql"><rect x="25" y="65" width="165" height="100" rx="12"/><text x="107" y="92" text-anchor="middle">🗃️ Azure SQL</text><text class="sub" x="107" y="113" text-anchor="middle">brightpath · schema hub</text><text class="sub" x="107" y="131" text-anchor="middle">students · lessons · scores</text><text class="sub" x="107" y="149" text-anchor="middle">interventions</text></g>
+      <g class="node local" id="q-tap"><rect x="50" y="210" width="140" height="70" rx="12"/><text x="120" y="238" text-anchor="middle">🚪 tap_in.py</text><text class="sub" x="120" y="259" text-anchor="middle">cards at the door</text></g>
+      <g class="node local" id="q-app"><rect x="25" y="350" width="165" height="80" rx="12"/><text x="107" y="379" text-anchor="middle">🎓 mentor_app.py</text><text class="sub" x="107" y="400" text-anchor="middle">reads Fabric,</text><text class="sub" x="107" y="417" text-anchor="middle">writes Azure SQL</text></g>
+
+      <g class="node azure" id="q-mir"><rect x="245" y="75" width="150" height="80" rx="12"/><text x="320" y="104" text-anchor="middle">🪞 hub_mirror</text><text class="sub" x="320" y="125" text-anchor="middle">read-only copy</text><text class="sub" x="320" y="142" text-anchor="middle">6 tables</text></g>
+      <g class="node azure" id="q-es"><rect x="245" y="210" width="150" height="70" rx="12"/><text x="320" y="238" text-anchor="middle">🔀 es_attendance</text><text class="sub" x="320" y="259" text-anchor="middle">custom endpoint</text></g>
+      <g class="node azure" id="q-eh"><rect x="425" y="210" width="150" height="70" rx="12"/><text x="500" y="238" text-anchor="middle">🏠 hub_eventhouse</text><text class="sub" x="500" y="259" text-anchor="middle">attendance</text></g>
+      <g class="node azure" id="q-live"><rect x="425" y="350" width="150" height="80" rx="12"/><text x="500" y="379" text-anchor="middle">📺 live board</text><text class="sub" x="500" y="400" text-anchor="middle">KQL: who is</text><text class="sub" x="500" y="417" text-anchor="middle">missing right now?</text></g>
+      <g class="node azure" id="q-wh"><rect x="605" y="75" width="150" height="100" rx="12"/><text x="680" y="103" text-anchor="middle">🏛️ hub_wh</text><text class="sub" x="680" y="125" text-anchor="middle">usp_refresh_risk</text><text class="sub" x="680" y="143" text-anchor="middle">student_risk</text><text class="sub" x="680" y="161" text-anchor="middle">+ history</text></g>
+      <g class="node azure" id="q-lh"><rect x="605" y="210" width="150" height="70" rx="12"/><text x="680" y="238" text-anchor="middle">🔗 hub_lakehouse</text><text class="sub" x="680" y="259" text-anchor="middle">a shortcut, no copy</text></g>
+      <g class="node secret" id="q-rls"><rect x="785" y="75" width="110" height="100" rx="12"/><text x="840" y="112" text-anchor="middle">🛂 role</text><text class="sub" x="840" y="135" text-anchor="middle">Mentor: my</text><text class="sub" x="840" y="152" text-anchor="middle">students only</text></g>
+      <g class="node" id="q-rep"><rect x="785" y="210" width="110" height="70" rx="12"/><text x="840" y="238" text-anchor="middle">📊 report</text><text class="sub" x="840" y="259" text-anchor="middle">who to call</text></g>
+
+      <path class="link" id="ql-sm" d="M190,115 L245,115"/>
+      <path class="link" id="ql-te" d="M190,245 L245,245"/>
+      <path class="link" id="ql-ee" d="M395,245 L425,245"/>
+      <path class="link" id="ql-ev" d="M500,280 L500,350"/>
+      <path class="link" id="ql-el" d="M575,245 L605,245"/>
+      <path class="link" id="ql-lw" d="M680,210 L680,175"/>
+      <path class="link" id="ql-mw" d="M395,115 L605,115"/>
+      <path class="link" id="ql-wr" d="M755,125 L785,125"/>
+      <path class="link" id="ql-rr" d="M840,175 L840,210"/>
+      <path class="link" id="ql-wa" d="M755,160 L770,160 L770,441 L212,441 L212,390 L190,390"/>
+      <path class="link" id="ql-as" d="M35,350 L35,165"/>
+      <path class="link" id="ql-mv" d="M395,140 L410,140 L410,390 L425,390"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["q-sql","ql-sm","q-mir"],"text":"Students, lessons, scores and fees live in <b>Azure SQL</b>. <b>Mirroring</b> follows every change and keeps a read-only copy in Fabric. You build no pipeline."},
+        {"on":["q-tap","ql-te","q-es","ql-ee","q-eh"],"text":"At the classroom door, each card tap goes to the <b>eventstream's custom endpoint</b> and lands in the <b>Eventhouse</b> seconds later, next to eight weeks of history."},
+        {"on":["q-eh","ql-ev","q-live","q-mir","ql-mv"],"text":"The <b>live board</b> compares the student list with today's taps and names who is <b>missing</b>. No tap ever says 'absent': the gap says it."},
+        {"on":["q-eh","ql-el","q-lh","ql-lw","q-wh"],"text":"A <b>shortcut</b> lets the warehouse read the same attendance table with T-SQL. Still one copy."},
+        {"on":["q-mir","ql-mw","q-wh"],"text":"<b>usp_refresh_risk</b> joins the mirror with attendance, compares each student's last two weeks with their own past, and writes a score <b>with its reasons</b>."},
+        {"on":["q-wh","ql-wr","q-rls","ql-rr","q-rep"],"text":"A <b>role</b> keeps each mentor to their own students. The report answers one question: who should I call today?"},
+        {"on":["q-wh","ql-wa","q-app"],"text":"The <b>mentor app</b> reads the same list from Fabric, with the reason for each name."},
+        {"on":["q-app","ql-as","q-sql","ql-sm","q-mir"],"text":"Asha calls, and logs it. The app writes to <b>Azure SQL</b>, mirroring carries it back, and the next refresh shows 'contacted'. <b>The loop is closed.</b>"}
+      ]
+    </script>
+    <figcaption>P2 architecture. Green: your code. Blue: Azure and Fabric. Amber: who sees what.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Moving operational data</td><td><strong>Mirroring</strong></td><td>A pipeline; Power BI directly on Azure SQL</td><td>Always fresh, with nothing to maintain. Reporting directly on the operational database would slow down the admissions team.</td></tr>
+        <tr><td>Event ingestion</td><td><strong>Eventstream custom endpoint</strong></td><td>Azure Event Hubs (N3)</td><td>Fabric is the only reader here, so a separate hub adds cost and no benefit. Choose Event Hubs when several systems need the events.</td></tr>
+        <tr><td>Absence</td><td><strong>Worked out</strong> from timetable and taps</td><td>An "absent" event sent at the end of class</td><td>Someone has to remember to send that event. The timetable never forgets.</td></tr>
+        <tr><td>Risk</td><td><strong>Points with reasons</strong></td><td>A machine-learning model</td><td>A mentor can explain it to a student, and you can test it by hand. BrightPath has no record of past drop-outs to train a model on. This project starts collecting one.</td></tr>
+        <tr><td>Where actions are written</td><td><strong>Azure SQL</strong></td><td>The Fabric warehouse</td><td>Small writes with rules, from several people at once: that's an operational job. Mirrored tables are read-only anyway.</td></tr>
+        <tr><td>Security</td><td><strong>A role in the semantic model</strong></td><td>N4's row-level security in Azure SQL</td><td>Rules in Azure SQL <em>don't travel</em> with mirrored data. Microsoft says so plainly, and you have to set security again in Fabric.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>brightpath-student-success-hub/
+├── .env.example            ← copy to .env: both databases and the event endpoint
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── make_data.py            ← the spring term, with students who fade
+├── expected.py             ← the answer sheet, before and after today's lesson
+├── hub_db.py               ← one helper for Azure SQL and Fabric
+├── setup_hub.py            ← operational tables → Azure SQL
+├── tap_in.py               ← today's lesson, live
+├── mentor_app.py           ← who to call, and what was done
+├── sql/schema.sql          ← the hub schema and the write-back procedure
+├── kql/queries.kql         ← the live board
+├── warehouse/
+│   ├── 01_schema.sql
+│   ├── 02_refresh_risk.sql ← the risk score
+│   └── 03_checks.sql       ← tests
+└── semantic_model/
+    ├── measures.dax
+    └── roles.dax</code></pre>
+
+  <h3>Day 1 · The operational side</h3>
+  <ol class="steps">
+    <li><strong>Create the project folder and virtual environment.</strong> Name the folder <code>brightpath-student-success-hub</code>.
+      <pre data-file="requirements.txt"><code><!--code:major-02-student-success/requirements.txt-->mssql-python&gt;=1.0,&lt;2
+azure-identity&gt;=1.19,&lt;2
+azure-eventhub&gt;=5.12,&lt;6
+python-dotenv&gt;=1.0,&lt;2
+streamlit&gt;=1.40,&lt;2
+pandas&gt;=2.2,&lt;3<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:major-02-student-success/.gitignore--># Secrets and settings - never commit
+.env
+
+# Generated by make_data.py (rebuild any time)
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Power BI Desktop's local cache
+.pbi/
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:major-02-student-success/.env.example--># Copy this file to .env and replace the placeholder values.
+# .env is listed in .gitignore - it never goes to GitHub. No passwords or keys: run `az login`.
+
+# 1. Operational database: your M3 server and its brightpath database (this project adds a "hub" schema)
+AZURE_SQL_SERVER=sql-rrdata-&lt;yourname&gt;.database.windows.net
+AZURE_SQL_DATABASE=brightpath
+
+# 2. Analytical store: the Fabric warehouse (Warehouse &gt; Settings &gt; SQL endpoint &gt; connection string)
+FABRIC_SQL_SERVER=&lt;copied-from-fabric&gt;.datawarehouse.fabric.microsoft.com
+FABRIC_SQL_DATABASE=hub_wh
+
+# 3. Live events: the eventstream's custom endpoint (Details &gt; Entra ID Authentication)
+EVENTSTREAM_NAMESPACE=&lt;copied-from-fabric&gt;.servicebus.windows.net
+EVENTSTREAM_HUB=&lt;copied-from-fabric&gt;
+
+# The email you sign in to Fabric with. It becomes mentor 1, so you can test row-level security.
+FABRIC_USER_EMAIL=<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt</code></pre>
+      Copy <code>.env.example</code> to <code>.env</code>. For now, fill in part 1 and your Fabric email. The email makes you mentor 1, Asha.
+    </li>
+
+    <li><strong>Make the term, and work out the answers.</strong>
+      <pre data-file="make_data.py"><code class="lang-py"><!--code:major-02-student-success/make_data.py-->"""
+make_data.py - BrightPath's spring term: students, mentors, lessons, scores and door taps.
+
+Run:  python make_data.py   -&gt;  data/
+  mentors.csv, batches.csv, students.csv, sessions.csv, assessments.csv    -&gt; Azure SQL (setup_hub.py)
+  attendance_history.csv   eight weeks of card taps at the classroom door   -&gt; the Eventhouse
+  live_lesson.csv          today's lesson: who taps in, and when            -&gt; tap_in.py plays it live
+
+The door only records students who TURN UP. Nobody sends an event that says "I'm absent", so
+absence has to be worked out: a lesson took place, the student was in that batch, and there is no tap.
+Everyone is fictional, and the seed keeps the data identical for every learner.
+"""
+
+import csv
+import random
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+sys.stdout.reconfigure(errors="replace")      # some Windows terminals can't print every character
+OUT = Path(__file__).parent / "data"
+TERM_START, HISTORY_END, TODAY = date(2027, 1, 18), date(2027, 3, 12), date(2027, 3, 15)
+FADE_FROM = date(2027, 3, 1)                  # ten students stop coming around here
+
+MENTORS = [(1, "Asha Menon"), (2, "Imran Sheikh"), (3, "Kavya Rao"), (4, "Joseph Mathew"), (5, "Nidhi Saxena"), (6, "Omkar Kulkarni")]
+BATCHES = [("DA-27A", "Data Analytics"), ("DE-27A", "Data Engineering"), ("PBI-27A", "Power BI"), ("DP-27A", "Azure Data Fundamentals")]
+FIRST = ["Aarav", "Diya", "Kabir", "Meera", "Rohan", "Sana", "Ishaan", "Ananya", "Vihaan", "Fatima", "Arjun", "Neha", "Zoya", "Aditya", "Riya"]
+LAST = ["Sharma", "Iyer", "Khan", "Reddy", "Das", "Gupta", "Nair", "Joshi", "Patel", "Singh", "Verma", "Pillai"]
+TESTS = [("Test 1", 20, date(2027, 2, 5)), ("Test 2", 20, date(2027, 2, 26)), ("Mini project", 50, date(2027, 3, 10))]
+
+
+def write(name: str, header: list[str], rows: list) -&gt; None:
+    OUT.mkdir(exist_ok=True)
+    with (OUT / name).open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(rows)
+    print(f"data/{name:&lt;24}{len(rows):&gt;6,} rows")
+
+
+def main(seed: int = 2027) -&gt; None:
+    rng = random.Random(seed)
+    write("mentors.csv", ["mentor_id", "full_name", "email"],
+          [(i, name, f"{name.split()[0].lower()}.mentor@example.com") for i, name in MENTORS])
+    write("batches.csv", ["batch_code", "course_name", "room", "starts_at"],
+          [(code, name, f"Room {i}", "10:00") for i, (code, name) in enumerate(BATCHES, 1)])
+
+    # Four kinds of student. The interesting ones are "fading": fine all term, then they stop coming.
+    kinds = ["steady"] * 88 + ["patchy"] * 12 + ["fading"] * 10 + ["struggling"] * 10
+    rng.shuffle(kinds)
+    students = []
+    for i, kind in enumerate(kinds, 1):
+        first, last = rng.choice(FIRST), rng.choice(LAST)
+        students.append({"id": f"B{i:04d}", "name": f"{first} {last}", "email": f"{first}.{last}{i}@example.com".lower(),
+                         "phone": f"90000{20000 + i}", "batch": BATCHES[(i - 1) % 4][0], "mentor": (i - 1) // 4 % 6 + 1,
+                         "due": rng.choice([5000, 8000, 12000]) if rng.random() &lt; 0.12 else 0, "kind": kind})
+    write("students.csv", ["student_id", "full_name", "email", "phone", "batch_code", "mentor_id", "fee_overdue_inr"],
+          [(s["id"], s["name"], s["email"], s["phone"], s["batch"], s["mentor"], s["due"]) for s in students])
+
+    days = [TERM_START + timedelta(days=n) for n in range((TODAY - TERM_START).days + 1)]
+    lesson_days = [d for d in days if d.weekday() in (0, 2, 4)]                   # Monday, Wednesday, Friday
+    write("sessions.csv", ["session_id", "batch_code", "session_date"],
+          [(f"{code}-{d:%m%d}", code, d.isoformat()) for d in lesson_days for code, _ in BATCHES])
+
+    def turns_up(s: dict, d: date) -&gt; bool:
+        chance = {"steady": 0.94, "patchy": 0.62, "struggling": 0.90, "fading": 0.96 if d &lt; FADE_FROM else 0.25}[s["kind"]]
+        return rng.random() &lt; chance
+
+    taps, live = [], []
+    for d in lesson_days:
+        for s in students:
+            if not turns_up(s, d):
+                continue
+            late = rng.random() &lt; 0.12
+            seconds = rng.randint(301, 590) if late else rng.randint(5, 299)      # the lesson starts at second 300
+            row = [f"{s['batch']}-{d:%m%d}", s["batch"], s["id"]]
+            minutes_late = max(0, -(-(seconds - 300) // 60))                      # rounded up
+            if d == TODAY:
+                live.append([seconds, *row, minutes_late, "door"])
+            else:
+                when = datetime(d.year, d.month, d.day, 9, 55) + timedelta(seconds=seconds)
+                taps.append([when.isoformat(timespec="seconds"), *row, minutes_late, "door"])
+                if rng.random() &lt; 0.02:                                           # tapped twice to be sure
+                    taps.append([(when + timedelta(seconds=3)).isoformat(timespec="seconds"), *row, minutes_late, "door"])
+    for d in lesson_days[4:24:5]:                                                 # a visitor's card, not a student
+        taps.append([f"{d.isoformat()}T09:58:00", f"DA-27A-{d:%m%d}", "DA-27A", "V0001", 0, "door"])
+    header = ["session_id", "batch_code", "student_id", "minutes_late", "device"]
+    write("attendance_history.csv", ["event_time", *header], sorted(taps))
+    write("live_lesson.csv", ["offset_s", *header], sorted(live))
+
+    scores = []
+    for s in students:
+        level = {"steady": 0.76, "patchy": 0.66, "fading": 0.74, "struggling": 0.36}[s["kind"]]
+        for name, top, day in TESTS:
+            points = max(0, min(top, round(rng.gauss(level, 0.10) * top)))
+            scores.append((len(scores) + 1, s["id"], name, points, top, day.isoformat()))
+    write("assessments.csv", ["assessment_id", "student_id", "assessment", "score", "max_score", "taken_on"], scores)
+
+
+if __name__ == "__main__":
+    main()<!--/code--></code></pre>
+      <pre data-file="expected.py"><code class="lang-py"><!--code:major-02-student-success/expected.py-->"""
+expected.py - the answer sheet: every student's risk, worked out in pandas.
+
+Run:  python expected.py        after make_data.py
+It scores the term twice: on Friday 12 March, before today's lesson, and on Monday 15 March, after it.
+The rules are the ones in warehouse/02_refresh_risk.sql.
+"""
+
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+sys.stdout.reconfigure(errors="replace")
+DATA = Path(__file__).parent / "data"
+BEFORE, AFTER = date(2027, 3, 12), date(2027, 3, 15)
+
+
+def register(as_of: date) -&gt; pd.DataFrame:
+    """One row per student per lesson they should have attended, with present = True or False."""
+    students, sessions = pd.read_csv(DATA / "students.csv"), pd.read_csv(DATA / "sessions.csv")
+    taps = pd.concat([pd.read_csv(DATA / "attendance_history.csv"), pd.read_csv(DATA / "live_lesson.csv")])
+    seen = set(zip(taps.session_id, taps.student_id))
+    r = students[["student_id", "batch_code"]].merge(sessions, on="batch_code")
+    r["session_date"] = pd.to_datetime(r.session_date).dt.date
+    r = r[r.session_date &lt;= as_of]
+    return r.assign(present=[pair in seen for pair in zip(r.session_id, r.student_id)])
+
+
+def risk(as_of: date) -&gt; pd.DataFrame:
+    r = register(as_of)
+
+    def pct(rows: pd.DataFrame) -&gt; pd.Series:
+        return rows.groupby("student_id").present.mean() * 100
+
+    scores = pd.read_csv(DATA / "assessments.csv")
+    scores = scores[pd.to_datetime(scores.taken_on).dt.date &lt;= as_of]
+    out = pd.read_csv(DATA / "students.csv").set_index("student_id")
+    out["last_4w"] = pct(r[r.session_date &gt; as_of - timedelta(days=28)])
+    out["before_2w"] = pct(r[r.session_date &lt;= as_of - timedelta(days=14)])
+    out["last_2w"] = pct(r[r.session_date &gt; as_of - timedelta(days=14)])
+    out["whole_term"] = pct(r)
+    out["avg_score"] = (100 * scores.score / scores.max_score).groupby(scores.student_id).mean()
+    flags = {"low attendance": (out.last_4w &lt; 75) * 2, "attendance dropping": (out.before_2w - out.last_2w &gt;= 20 - 1e-9) * 2,
+             "low scores": (out.avg_score &lt; 50) * 2, "fees overdue": (out.fee_overdue_inr &gt; 0) * 1}
+    out["points"] = sum(flags.values())
+    out["level"] = out.points.map(lambda p: "High" if p &gt;= 4 else "Medium" if p &gt;= 2 else "Watch" if p == 1 else "On track")
+    out["reasons"] = [", ".join(name for name, f in flags.items() if f[i] &gt; 0) for i in out.index]
+    return out.reset_index()
+
+
+if __name__ == "__main__":
+    if not DATA.exists():
+        raise SystemExit("Run 'python make_data.py' first.")
+    mentors = pd.read_csv(DATA / "mentors.csv")
+    levels = ["High", "Medium", "Watch", "On track"]
+    before, after = risk(BEFORE), risk(AFTER)
+    for label, r in (("BEFORE today's lesson (2027-03-12)", before), ("AFTER today's lesson (2027-03-15)", after)):
+        print(f"{label}:  " + " · ".join(f"{lv} {(r.level == lv).sum()}" for lv in levels))
+
+    print("\nEach mentor's list (2027-03-15)")
+    for m in mentors.itertuples():
+        mine = after[after.mentor_id == m.mentor_id]
+        print(f"  {m.full_name:&lt;16}{len(mine):&gt;3} students   High {(mine.level == 'High').sum()}   Medium {(mine.level == 'Medium').sum()}")
+
+    fading = after[after.reasons.str.contains("dropping")]
+    n2_rule = (after.whole_term &lt; 75) | (after.avg_score &lt; 50)
+    missed = fading[~n2_rule[fading.index]]
+    print(f"\nAttendance dropping: {len(fading)} students. N2's rule (whole term below 75%, or scores below 50%) misses {len(missed)} of them:")
+    for s in missed.itertuples():
+        print(f"  {s.student_id} {s.full_name:&lt;16} whole term {s.whole_term:5.1f}%   before {s.before_2w:5.1f}%   last two weeks {s.last_2w:5.1f}%   {s.level}")
+
+    today = register(AFTER)
+    today = today[(today.session_date == AFTER)]
+    counts = today.groupby("batch_code").present.agg(["sum", "count"])
+    print("\nToday's lesson: " + " · ".join(f"{b} {row['sum']}/{row['count']}" for b, row in counts.iterrows())
+          + f"   ({(~today.present).sum()} missing)")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python make_data.py
+python expected.py</code></pre>
+      <div class="you-should-see">seven files, including <b>2,622</b> past taps and <b>101</b> for today. Then two lines to remember. <b>Before</b> today's lesson: High 13 · Medium 19 · Watch 5 · On track 83. <b>After</b> it: High <b>14</b> · Medium 19 · Watch 5 · On track 82. One lesson changes the list. Below that are the seven students that N2's rule misses.</div>
+    </li>
+
+    <li><strong>Create the operational tables.</strong> They go into M3's <code>brightpath</code> database, in a new schema called <code>hub</code>.
+      <pre data-file="sql/schema.sql"><code class="lang-sql"><!--code:major-02-student-success/sql/schema.sql-->-- schema.sql - BrightPath's operational tables for the Success Hub, in the brightpath database (Azure SQL).
+-- They live in their own schema, "hub", next to M3's tables. Fabric mirrors this schema.
+-- Mirroring likes simple tables: a primary key on each, and no computed columns.
+-- Safe to run again: it rebuilds the hub schema only, which also deletes logged interventions.
+
+DROP PROCEDURE IF EXISTS hub.usp_log_intervention;
+DROP TABLE IF EXISTS hub.interventions;
+DROP TABLE IF EXISTS hub.assessments;
+DROP TABLE IF EXISTS hub.sessions;
+DROP TABLE IF EXISTS hub.students;
+DROP TABLE IF EXISTS hub.batches;
+DROP TABLE IF EXISTS hub.mentors;
+GO
+IF SCHEMA_ID('hub') IS NULL EXEC ('CREATE SCHEMA hub');
+GO
+
+CREATE TABLE hub.mentors (
+    mentor_id   INT           NOT NULL CONSTRAINT pk_hub_mentors PRIMARY KEY,
+    full_name   NVARCHAR(100) NOT NULL,
+    email       NVARCHAR(200) NOT NULL CONSTRAINT uq_hub_mentors_email UNIQUE
+);
+CREATE TABLE hub.batches (
+    batch_code  VARCHAR(20)   NOT NULL CONSTRAINT pk_hub_batches PRIMARY KEY,
+    course_name NVARCHAR(100) NOT NULL,
+    room        NVARCHAR(20)  NOT NULL,
+    starts_at   VARCHAR(5)    NOT NULL
+);
+CREATE TABLE hub.students (
+    student_id      VARCHAR(10)   NOT NULL CONSTRAINT pk_hub_students PRIMARY KEY,
+    full_name       NVARCHAR(100) NOT NULL,
+    email           NVARCHAR(200) NOT NULL,
+    phone           VARCHAR(15)   NOT NULL,
+    batch_code      VARCHAR(20)   NOT NULL CONSTRAINT fk_hub_students_batch  REFERENCES hub.batches (batch_code),
+    mentor_id       INT           NOT NULL CONSTRAINT fk_hub_students_mentor REFERENCES hub.mentors (mentor_id),
+    fee_overdue_inr INT           NOT NULL CONSTRAINT ck_hub_students_fee CHECK (fee_overdue_inr &gt;= 0)
+);
+CREATE TABLE hub.sessions (                       -- every lesson that takes place: needed to notice who is NOT there
+    session_id   VARCHAR(30) NOT NULL CONSTRAINT pk_hub_sessions PRIMARY KEY,
+    batch_code   VARCHAR(20) NOT NULL CONSTRAINT fk_hub_sessions_batch REFERENCES hub.batches (batch_code),
+    session_date DATE        NOT NULL
+);
+CREATE TABLE hub.assessments (
+    assessment_id INT          NOT NULL CONSTRAINT pk_hub_assessments PRIMARY KEY,
+    student_id    VARCHAR(10)  NOT NULL CONSTRAINT fk_hub_assessments_student REFERENCES hub.students (student_id),
+    assessment    NVARCHAR(50) NOT NULL,
+    score         INT          NOT NULL,
+    max_score     INT          NOT NULL,
+    taken_on      DATE         NOT NULL,
+    CONSTRAINT ck_hub_assessments_score CHECK (score BETWEEN 0 AND max_score)
+);
+CREATE TABLE hub.interventions (                  -- what mentors did about it: written by mentor_app.py
+    intervention_id INT IDENTITY(1,1) NOT NULL CONSTRAINT pk_hub_interventions PRIMARY KEY,
+    student_id      VARCHAR(10)   NOT NULL CONSTRAINT fk_hub_interventions_student REFERENCES hub.students (student_id),
+    mentor_id       INT           NOT NULL CONSTRAINT fk_hub_interventions_mentor  REFERENCES hub.mentors (mentor_id),
+    action          VARCHAR(30)   NOT NULL CONSTRAINT ck_hub_interventions_action
+                    CHECK (action IN ('Called', 'Met in person', 'Extra class booked', 'Fee plan agreed')),
+    note            NVARCHAR(500) NOT NULL,
+    logged_on       DATE          NOT NULL
+);
+GO
+
+CREATE PROCEDURE hub.usp_log_intervention
+    @student_id VARCHAR(10), @mentor_id INT, @action VARCHAR(30), @note NVARCHAR(500), @logged_on DATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    -- A mentor can only log work with their own students
+    IF NOT EXISTS (SELECT 1 FROM hub.students WHERE student_id = @student_id AND mentor_id = @mentor_id)
+        THROW 50001, 'That student is not assigned to this mentor.', 1;
+    INSERT INTO hub.interventions (student_id, mentor_id, action, note, logged_on)
+    VALUES (@student_id, @mentor_id, @action, @note, @logged_on);
+END;
+GO<!--/code--></code></pre>
+      <pre data-file="hub_db.py"><code class="lang-py"><!--code:major-02-student-success/hub_db.py-->"""
+hub_db.py - one way to connect to BOTH stores.
+
+  connect("azure")    the operational database (Azure SQL): one row at a time, reads and writes
+  connect("fabric")   the analytical store (Fabric warehouse): big questions, read by the app
+
+Both speak T-SQL and both accept the same Microsoft Entra ID token, so the code is identical.
+Only the address changes.
+"""
+
+import os
+import re
+import time
+from contextlib import closing
+from pathlib import Path
+
+import mssql_python
+from azure.identity import DefaultAzureCredential
+from dotenv import load_dotenv
+
+load_dotenv()
+SQL_DIR = Path(__file__).parent / "sql"
+SETTINGS = {"azure": ("AZURE_SQL_SERVER", "AZURE_SQL_DATABASE"), "fabric": ("FABRIC_SQL_SERVER", "FABRIC_SQL_DATABASE")}
+WAKING_UP = ("40613", "not currently available", "40501", "service is currently busy")
+_credential = None
+
+
+def connection_string(store: str) -&gt; str:
+    server, database = (os.getenv(name, "").strip() for name in SETTINGS[store])
+    if not server or not database or "&lt;" in server:
+        raise RuntimeError(f"Set {' and '.join(SETTINGS[store])} in .env (copy .env.example first).")
+    return (f"Server=tcp:{server},1433;Database={database};"
+            "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30")
+
+
+def connect(store: str, attempts: int = 6, wait_seconds: int = 10):
+    """Open a connection, waiting while a paused free-offer database wakes up."""
+    global _credential
+    text = connection_string(store)
+    _credential = _credential or DefaultAzureCredential(exclude_interactive_browser_credential=True)
+    for attempt in range(1, attempts + 1):
+        try:
+            return mssql_python.connect(text, autocommit=True, token_provider=_credential)
+        except mssql_python.Error as exc:
+            if attempt == attempts or not any(sign in str(exc) for sign in WAKING_UP):
+                raise
+            time.sleep(wait_seconds)
+
+
+def run_script(conn, name: str) -&gt; int:
+    """Run sql/&lt;name&gt;, one batch at a time (batches are separated by GO lines)."""
+    batches = re.split(r"^\s*GO\s*$", (SQL_DIR / name).read_text(encoding="utf-8"), flags=re.I | re.M)
+    batches = [b for b in batches if re.sub(r"--.*", "", b).strip()]
+    with closing(conn.cursor()) as cur:
+        for batch in batches:
+            cur.execute(batch)
+    return len(batches)
+
+
+def query(conn, sql: str, params: tuple = ()) -&gt; tuple[list[str], list[tuple]]:
+    with closing(conn.cursor()) as cur:
+        cur.execute(sql, params)
+        if not cur.description:
+            return [], []
+        return [d[0] for d in cur.description], [tuple(r) for r in cur.fetchall()]
+
+
+def friendly_error(exc: Exception) -&gt; str:
+    text = str(exc)
+    if "is not allowed to access the server" in text or "40615" in text:
+        return "The server's firewall blocked your IP address. Portal &gt; SQL server &gt; Networking &gt; Add your client IPv4 address &gt; Save."
+    if any(sign in text for sign in WAKING_UP):
+        return "The database is still waking up. Wait a minute and try again."
+    if "DefaultAzureCredential" in text or "CredentialUnavailable" in text:
+        return "Couldn't get a sign-in token. Run `az login`, then try again."
+    if "Login failed" in text or "18456" in text:
+        return "Login failed. Check `az account show`: that account needs access to this database or Fabric workspace."
+    if "Invalid object name" in text:
+        return f"A table is missing. Run the earlier steps first. ({text.split(']')[-1].strip()})"
+    return text.split("[SQL Server]")[-1].strip()<!--/code--></code></pre>
+      <pre data-file="setup_hub.py"><code class="lang-py"><!--code:major-02-student-success/setup_hub.py-->"""
+setup_hub.py - create the hub schema in the brightpath database and load the term's data.
+
+Run once, as the server's Entra admin (az login):   python setup_hub.py
+Safe to run again, but it resets the hub tables. M3's own tables are not touched.
+"""
+
+import csv
+import os
+import re
+import sys
+from contextlib import closing
+from pathlib import Path
+
+import hub_db
+
+sys.stdout.reconfigure(errors="replace")
+DATA = Path(__file__).parent / "data"
+TABLES = ["mentors", "batches", "students", "sessions", "assessments"]      # parents before children
+EMAIL = os.getenv("FABRIC_USER_EMAIL", "").strip().lower()
+
+
+def load(conn, table: str) -&gt; int:
+    with (DATA / f"{table}.csv").open(newline="", encoding="utf-8") as f:
+        header, *rows = list(csv.reader(f))
+    marks = ", ".join("?" * len(header))
+    with closing(conn.cursor()) as cur:
+        cur.executemany(f"INSERT INTO hub.{table} ({', '.join(header)}) VALUES ({marks})", [tuple(r) for r in rows])
+    return len(rows)
+
+
+if __name__ == "__main__":
+    if not DATA.exists():
+        raise SystemExit("Run 'python make_data.py' first.")
+    if EMAIL and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", EMAIL):
+        raise SystemExit("FABRIC_USER_EMAIL in .env doesn't look like an email address.")
+    try:
+        with closing(hub_db.connect("azure")) as conn:
+            print(f"Running schema.sql: {hub_db.run_script(conn, 'schema.sql')} batch(es)")
+            for table in TABLES:
+                print(f"  hub.{table:&lt;14}{load(conn, table):&gt;5} rows")
+            if EMAIL:
+                hub_db.query(conn, "UPDATE hub.mentors SET email = ? WHERE mentor_id = 1", (EMAIL,))
+        print("Mentor 1 is " + (EMAIL or "asha.mentor@example.com (set FABRIC_USER_EMAIL to test security as yourself)"))
+    except Exception as exc:
+        raise SystemExit(hub_db.friendly_error(exc))<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">az login
+python setup_hub.py</code></pre>
+      <div class="you-should-see"><code>hub.mentors 6</code>, <code>hub.batches 4</code>, <code>hub.students 120</code>, <code>hub.sessions 100</code> and <code>hub.assessments 360</code>, then your email as mentor 1.</div>
+    </li>
+  </ol>
+
+  <h3>Day 2 · Mirror it</h3>
+  <ol class="steps" start="4" style="counter-reset: step 3">
+    <li><strong>Prepare the server.</strong> Portal → your <b>SQL server</b> → <b>Security</b> → <b>Identity</b> → <b>System assigned managed identity</b>: <b>On</b> → <b>Save</b>. Fabric uses this identity to write the copy into OneLake. Then check <b>Networking</b> → <b>Exceptions</b> → <b>Allow Azure services and resources to access this server</b> is ticked, as in N1.
+      <div class="you-should-see">an <b>Object ID</b> on the Identity page. To check from SQL, run <code>SELECT * FROM sys.dm_server_managed_identities;</code> and you should get a row.</div>
+    </li>
+
+    <li><strong>Create the mirrored database.</strong> In Fabric, create a workspace <code>rrdata-success-&lt;yourname&gt;</code> on the trial capacity. In it: <b>+ New item</b> → <b>Mirrored Azure SQL Database</b> → name it <code>hub_mirror</code> → <b>Create</b>. Then:
+      <ul>
+        <li><b>New sources</b> → <b>Azure SQL Database</b>. Server <code>sql-rrdata-&lt;yourname&gt;.database.windows.net</code>, database <code>brightpath</code>, authentication kind <b>Organizational account</b> → sign in → <b>Connect</b>.</li>
+        <li>Turn <b>Mirror all data</b> off, and tick only the six tables in the <code>hub</code> schema.</li>
+        <li>Select <b>Mirror database</b>.</li>
+      </ul>
+      Wait a few minutes, then select <b>Monitor replication</b>.
+      <div class="you-should-see"><b>Running</b>, with six tables and rows replicated: 120 students and 360 assessments. Now see it work. In the portal's <b>Query editor</b>, run <code>UPDATE hub.students SET fee_overdue_inr = 1 WHERE student_id = 'B0001';</code>, wait a minute, and query <code>hub.students</code> in the mirror's SQL analytics endpoint. The change is there, and you built no pipeline. <strong>Now set it back to 0</strong>, or the risk numbers later won't match.</div>
+      <div class="callout warn"><span class="title">Watch the free allowance</span>Mirroring reads the database's change log all the time, so expect the database to stay awake instead of pausing itself. That uses up the free offer's monthly compute. Microsoft's mirroring pages don't say how the two work together, so check <b>Free amount remaining</b> on the database's Overview each day, keep the setting <b>Auto-pause the database until next month</b>, and <b>stop the mirroring</b> when you finish working.</div>
+    </li>
+  </ol>
+
+  <h3>Day 3 · Attendance, live</h3>
+  <ol class="steps" start="6" style="counter-reset: step 5">
+    <li><strong>Create the Eventhouse, and load the history.</strong> <b>+ New item</b> → <b>Eventhouse</b> → <code>hub_eventhouse</code>. Open its KQL database, and in the details pane set <b>OneLake</b> → <b>Availability</b> to <b>Enabled</b>. Do this first, so that everything you load is also available outside the Eventhouse.
+      <pre data-file="kql/queries.kql"><code><!--code:major-02-student-success/kql/queries.kql-->// queries.kql - the live half of the Success Hub. Run in the KQL database hub_eventhouse,
+// one block at a time.
+
+// ---- Q0 · Create the table once, BEFORE loading history or connecting the eventstream
+.create table attendance (event_time: datetime, session_id: string, batch_code: string,
+                          student_id: string, minutes_late: int, device: string)
+
+// ---- Q1 · Is it arriving? The newest taps
+attendance
+| top 20 by event_time desc
+
+// ---- Q2 · Today's lesson: how many are in, per batch (a tile)
+attendance
+| where session_id endswith "-0315"
+| summarize arrived = dcount(student_id), late = dcountif(student_id, minutes_late &gt; 0) by batch_code
+| extend expected = 30, still_missing = 30 - arrived
+| order by batch_code asc
+
+// ---- Q3 · Arrivals over time (a tile, line chart)
+attendance
+| where session_id endswith "-0315"
+| summarize first_tap = min(event_time) by student_id, batch_code
+| summarize arrivals = count() by batch_code, bin(first_tap, 30s)
+| order by first_tap asc
+| render timechart
+
+// ---- Q4 · WHO is missing? Needs the student list, through a OneLake shortcut named "students" (a tile, table)
+external_table('students')
+| project student_id, full_name, batch_code, mentor_id
+| join kind=leftanti (attendance | where session_id endswith "-0315" | distinct student_id) on student_id
+| order by mentor_id asc, student_id asc
+
+// ---- Q5 · Attendance per lesson, all term
+attendance
+| where student_id startswith "B"
+| summarize present = dcount(student_id) by session_id, batch_code
+| extend attendance_pct = round(100.0 * present / 30, 1)
+| order by session_id asc<!--/code--></code></pre>
+      <p>Run <b>Q0</b> to create the table. Then <b>Get data</b> → <b>Local file</b> → existing table <code>attendance</code> → choose <code>data/attendance_history.csv</code> → tick <b>First row is column header</b> → <b>Finish</b>.</p>
+      <div class="you-should-see"><code>attendance | count</code> returns <b>2622</b>. Q5 shows attendance for every lesson of the term.</div>
+    </li>
+
+    <li><strong>Create the eventstream with a custom endpoint.</strong> <b>+ New item</b> → <b>Eventstream</b> → <code>es_attendance</code> → <b>Use custom endpoint</b> → source name <code>door</code> → <b>Add</b>. Then <b>Add destination</b> → <b>Eventhouse</b> → <b>Event processing before ingestion</b> → database <code>hub_eventhouse</code>, <strong>existing</strong> table <code>attendance</code>, format <b>Json</b> → <b>Save</b> → <b>Publish</b>.
+      <p>Select the <code>door</code> source. In the <b>Details</b> pane, open <b>Event Hub</b> → <b>Entra ID Authentication</b>, and copy the <b>Event hub namespace</b> and the <b>Event hub</b> name into <code>.env</code>. Don't copy anything from the <b>SAS Key</b> page. You don't need a key.</p>
+      <div class="you-should-see">source, stream and destination connected, and two new values in <code>.env</code>. If you use a separate <code>fabric@…</code> account for Fabric, sign in as that user for the next step: <code>az login --allow-no-subscriptions</code>. The account must be a <b>Member</b> or <b>Admin</b> of the workspace.</div>
+    </li>
+
+    <li><strong>Hold the lesson.</strong> First give the Eventhouse the student list: in the KQL database, <b>+ New</b> → <b>OneLake shortcut</b> → <b>Microsoft OneLake</b> → <code>hub_mirror</code> → <code>hub</code> → <code>students</code> → <b>Create</b>. Then:
+      <pre data-file="tap_in.py"><code class="lang-py"><!--code:major-02-student-success/tap_in.py-->"""
+tap_in.py - today's lesson, live: students tap their cards at the classroom door.
+
+Run:  python tap_in.py             plays ten minutes in real time (the lesson starts after five)
+      python tap_in.py --fast      the same events in about one minute, for testing
+      python tap_in.py --dry-run   prints a summary and sends nothing
+
+Events go to the CUSTOM ENDPOINT of a Fabric eventstream. It speaks the Event Hubs protocol, so this
+is N3's producer with a different address, and there is no Event Hubs namespace to pay for by the hour.
+You sign in with Microsoft Entra ID (az login): there is no key in this project.
+"""
+
+import csv
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from itertools import groupby
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+sys.stdout.reconfigure(errors="replace")
+LESSON = Path(__file__).parent / "data" / "live_lesson.csv"
+
+
+def read_lesson() -&gt; list[dict]:
+    if not LESSON.exists():
+        raise SystemExit("Run 'python make_data.py' first.")
+    with LESSON.open(newline="", encoding="utf-8") as f:
+        return [{**row, "offset_s": int(row["offset_s"]), "minutes_late": int(row["minutes_late"])} for row in csv.DictReader(f)]
+
+
+def make_client():
+    from azure.eventhub import EventHubProducerClient
+    from azure.identity import DefaultAzureCredential
+    namespace, hub = os.getenv("EVENTSTREAM_NAMESPACE", "").strip(), os.getenv("EVENTSTREAM_HUB", "").strip()
+    if not namespace or not hub or "&lt;" in namespace:
+        raise SystemExit("Set EVENTSTREAM_NAMESPACE and EVENTSTREAM_HUB in .env (see step 7 on the project page).")
+    return EventHubProducerClient(fully_qualified_namespace=namespace, eventhub_name=hub,
+                                  credential=DefaultAzureCredential(exclude_interactive_browser_credential=True))
+
+
+def play(client, taps: list[dict], speed: float = 1.0, sleep=time.sleep, clock=time.monotonic) -&gt; int:
+    """Send each tap when its moment comes. `sleep` and `clock` can be replaced in tests."""
+    from azure.eventhub import EventData
+    start, sent = clock(), 0
+    for offset, group in groupby(taps, key=lambda t: t["offset_s"]):
+        wait = offset / speed - (clock() - start)
+        if wait &gt; 0:
+            sleep(wait)
+        batch = client.create_batch()
+        for tap in group:
+            body = {k: v for k, v in tap.items() if k != "offset_s"}
+            body["event_time"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+            batch.add(EventData(json.dumps(body)))
+            sent += 1
+        client.send_batch(batch)
+        if sent % 10 == 0:
+            print(f"  {offset // 60:02d}:{offset % 60:02d}  {sent} students in")
+    return sent
+
+
+if __name__ == "__main__":
+    taps = read_lesson()
+    late = sum(t["minutes_late"] &gt; 0 for t in taps)
+    print(f"Lesson of 15 March 2027: {len(taps)} of 120 students will tap in, {late} of them late")
+    if "--dry-run" in sys.argv:
+        raise SystemExit(0)
+    try:
+        with make_client() as client:
+            total = play(client, taps, speed=10.0 if "--fast" in sys.argv else 1.0)
+    except KeyboardInterrupt:
+        raise SystemExit("\nStopped. Run the lesson again to send every tap (repeated taps are harmless).")
+    except Exception as exc:
+        raise SystemExit(f"Couldn't send: {str(exc).splitlines()[0]}\nCheck `az login`, the two EVENTSTREAM values "
+                         "in .env, that the eventstream is published, and that you're a Member or Admin of the workspace.")
+    print(f"Done: {total} taps sent. The {120 - total} missing students sent nothing. That's the point.")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python tap_in.py --dry-run
+python tap_in.py</code></pre>
+      <p>While it plays, create a <b>Real-Time Dashboard</b> called <code>rtd_lesson</code> with Q2, Q3 and Q4 as tiles, and turn on <b>Auto refresh</b>, as in N3.</p>
+      <div class="you-should-see">the "missing" list getting shorter as students arrive. When the script ends, Q2 shows <b>DA-27A 25, DE-27A 25, DP-27A 27, PBI-27A 24</b>, and Q4 lists <b>19 names</b>. Those 19 students sent no data at all, and they're the reason for the project.</div>
+    </li>
+  </ol>
+
+  <h3>Day 4 · Who needs a call?</h3>
+  <ol class="steps" start="9" style="counter-reset: step 8">
+    <li><strong>Bring the three worlds together.</strong> The warehouse can read the mirror already. It needs a T-SQL view of the Eventhouse: <b>+ New item</b> → <b>Lakehouse</b> → <code>hub_lakehouse</code> → right-click <b>Tables</b> (or the <code>dbo</code> schema) → <b>New shortcut</b> → <b>Microsoft OneLake</b> → <code>hub_eventhouse</code> → <code>attendance</code> → <b>Create</b>.
+      <p>Then <b>+ New item</b> → <b>Warehouse</b> → <code>hub_wh</code>, and run the schema:</p>
+      <pre data-file="warehouse/01_schema.sql"><code class="lang-sql"><!--code:major-02-student-success/warehouse/01_schema.sql-->-- 01_schema.sql - the analytical tables of the Success Hub, in the Fabric Warehouse hub_wh.
+
+DROP TABLE IF EXISTS dbo.student_risk;
+DROP TABLE IF EXISTS dbo.student_risk_history;
+DROP TABLE IF EXISTS dbo.dim_mentor;
+
+CREATE TABLE dbo.dim_mentor (mentor_id INT NOT NULL, mentor_name VARCHAR(100) NOT NULL, mentor_email VARCHAR(200) NOT NULL);
+
+-- One row per student: where they stand today, and WHY
+CREATE TABLE dbo.student_risk (
+    student_id VARCHAR(10) NOT NULL, full_name VARCHAR(100) NOT NULL, batch_code VARCHAR(20) NOT NULL,
+    course_name VARCHAR(100) NOT NULL, mentor_id INT NOT NULL, as_of DATE NOT NULL,
+    attendance_4w_pct DECIMAL(5,1) NOT NULL,          -- the last 28 days
+    attendance_before_pct DECIMAL(5,1) NOT NULL,      -- everything before the last 14 days
+    attendance_2w_pct DECIMAL(5,1) NOT NULL,          -- the last 14 days
+    avg_score_pct DECIMAL(5,1) NOT NULL,
+    fee_overdue_inr INT NOT NULL,
+    risk_points INT NOT NULL, risk_level VARCHAR(10) NOT NULL, reasons VARCHAR(200) NOT NULL,
+    last_contact_on DATE NULL, last_action VARCHAR(30) NULL
+);
+
+-- The same facts kept for every day the procedure ran, so the report can show a trend
+CREATE TABLE dbo.student_risk_history (
+    as_of DATE NOT NULL, student_id VARCHAR(10) NOT NULL, mentor_id INT NOT NULL, risk_points INT NOT NULL, risk_level VARCHAR(10) NOT NULL
+);
+
+ALTER TABLE dbo.dim_mentor   ADD CONSTRAINT pk_dim_mentor   PRIMARY KEY NONCLUSTERED (mentor_id)  NOT ENFORCED;
+ALTER TABLE dbo.student_risk ADD CONSTRAINT pk_student_risk PRIMARY KEY NONCLUSTERED (student_id) NOT ENFORCED;<!--/code--></code></pre>
+      <div class="you-should-see"><code>SELECT COUNT(*) FROM hub_lakehouse.dbo.attendance</code> returns <b>2723</b> (2,622 + 101) from inside the warehouse, and <code>SELECT COUNT(*) FROM hub_mirror.hub.students</code> returns <b>120</b>.</div>
+    </li>
+
+    <li><strong>Score every student.</strong> Read the points in the comment first. They're a policy, not a formula, and Asha has to agree with them.
+      <pre data-file="warehouse/02_refresh_risk.sql"><code class="lang-sql"><!--code:major-02-student-success/warehouse/02_refresh_risk.sql-->-- 02_refresh_risk.sql - join three worlds and score every student. Run it as often as you like.
+--   hub_mirror     Azure SQL, mirrored:   students, mentors, lessons, scores, interventions
+--   hub_lakehouse  a shortcut to the Eventhouse table: attendance (history and live)
+--   hub_wh         this warehouse:        the answer
+--
+-- The points, agreed with the mentors. Anyone can check them by hand:
+--   2  attendance below 75% over the last four weeks
+--   2  attendance dropped by 20 points or more in the last two weeks   &lt;- the early warning
+--   2  average score below 50%
+--   1  fees overdue
+--   High = 4 or more · Medium = 2 or 3 · Watch = 1 · On track = 0
+CREATE OR ALTER PROCEDURE dbo.usp_refresh_risk @as_of DATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        DELETE FROM dbo.dim_mentor;
+        INSERT INTO dbo.dim_mentor (mentor_id, mentor_name, mentor_email)
+        SELECT mentor_id, full_name, LOWER(email) FROM hub_mirror.hub.mentors;
+
+        DELETE FROM dbo.student_risk;
+
+        WITH register AS (
+            -- One row for every student and every lesson they SHOULD have attended.
+            -- No tap for it? Then they were absent. Double taps count once, visitors' cards never join.
+            SELECT s.student_id, l.session_date,
+                   CASE WHEN EXISTS (SELECT 1 FROM hub_lakehouse.dbo.attendance AS a
+                                     WHERE a.session_id = l.session_id AND a.student_id = s.student_id) THEN 1.0 ELSE 0.0 END AS present
+            FROM hub_mirror.hub.students AS s
+            JOIN hub_mirror.hub.sessions AS l ON l.batch_code = s.batch_code
+            WHERE l.session_date &lt;= @as_of
+        ), attendance AS (
+            SELECT student_id,
+                   100 * AVG(CASE WHEN session_date &gt;  DATEADD(DAY, -28, @as_of) THEN present END) AS last_4w,
+                   100 * AVG(CASE WHEN session_date &lt;= DATEADD(DAY, -14, @as_of) THEN present END) AS before_2w,
+                   100 * AVG(CASE WHEN session_date &gt;  DATEADD(DAY, -14, @as_of) THEN present END) AS last_2w
+            FROM register
+            GROUP BY student_id
+        ), scores AS (
+            SELECT student_id, AVG(100.0 * score / max_score) AS avg_score
+            FROM hub_mirror.hub.assessments WHERE taken_on &lt;= @as_of GROUP BY student_id
+        ), contact AS (
+            SELECT student_id, action, logged_on,
+                   ROW_NUMBER() OVER (PARTITION BY student_id ORDER BY logged_on DESC, intervention_id DESC) AS rn
+            FROM hub_mirror.hub.interventions
+        ), flags AS (
+            SELECT s.student_id, s.full_name, s.batch_code, b.course_name, s.mentor_id, s.fee_overdue_inr,
+                   a.last_4w, a.before_2w, a.last_2w, g.avg_score, c.logged_on, c.action,
+                   CASE WHEN a.last_4w &lt; 75 THEN 2 ELSE 0 END                 AS low_attendance,
+                   CASE WHEN a.before_2w - a.last_2w &gt;= 20 THEN 2 ELSE 0 END  AS dropping,
+                   CASE WHEN g.avg_score &lt; 50 THEN 2 ELSE 0 END               AS low_scores,
+                   CASE WHEN s.fee_overdue_inr &gt; 0 THEN 1 ELSE 0 END          AS fees
+            FROM hub_mirror.hub.students AS s
+            JOIN hub_mirror.hub.batches AS b ON b.batch_code = s.batch_code
+            JOIN attendance AS a ON a.student_id = s.student_id
+            JOIN scores AS g ON g.student_id = s.student_id
+            LEFT JOIN contact AS c ON c.student_id = s.student_id AND c.rn = 1
+        ), points AS (
+            SELECT *, low_attendance + dropping + low_scores + fees AS total FROM flags
+        )
+        INSERT INTO dbo.student_risk (student_id, full_name, batch_code, course_name, mentor_id, as_of, attendance_4w_pct,
+                                      attendance_before_pct, attendance_2w_pct, avg_score_pct, fee_overdue_inr,
+                                      risk_points, risk_level, reasons, last_contact_on, last_action)
+        SELECT student_id, full_name, batch_code, course_name, mentor_id, @as_of, last_4w, before_2w, last_2w, avg_score,
+               fee_overdue_inr, total,
+               CASE WHEN total &gt;= 4 THEN 'High' WHEN total &gt;= 2 THEN 'Medium' WHEN total = 1 THEN 'Watch' ELSE 'On track' END,
+               CONCAT_WS(', ', CASE WHEN low_attendance &gt; 0 THEN 'low attendance' END, CASE WHEN dropping &gt; 0 THEN 'attendance dropping' END,
+                               CASE WHEN low_scores &gt; 0 THEN 'low scores' END, CASE WHEN fees &gt; 0 THEN 'fees overdue' END),
+               logged_on, action
+        FROM points;
+
+        DELETE FROM dbo.student_risk_history WHERE as_of = @as_of;      -- so running twice in a day is safe
+        INSERT INTO dbo.student_risk_history (as_of, student_id, mentor_id, risk_points, risk_level)
+        SELECT as_of, student_id, mentor_id, risk_points, risk_level FROM dbo.student_risk;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT &gt; 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;<!--/code--></code></pre>
+      <p>Create the procedure, then run it for Friday and for today:</p>
+      <pre data-file="In the warehouse"><code class="lang-sql">EXEC dbo.usp_refresh_risk '2027-03-12';
+EXEC dbo.usp_refresh_risk '2027-03-15';</code></pre>
+      <pre data-file="warehouse/03_checks.sql"><code class="lang-sql"><!--code:major-02-student-success/warehouse/03_checks.sql-->-- 03_checks.sql - compare with expected.py after EXEC dbo.usp_refresh_risk '2027-03-12' (and again after '2027-03-15').
+
+-- name: C1 · Things that must never happen (every row must be 0)
+SELECT 'students missing from student_risk' AS test,
+       (SELECT COUNT(*) FROM hub_mirror.hub.students) - (SELECT COUNT(*) FROM dbo.student_risk) AS problems
+UNION ALL
+SELECT 'students listed twice', COUNT(*) FROM (SELECT student_id FROM dbo.student_risk GROUP BY student_id HAVING COUNT(*) &gt; 1) AS d
+UNION ALL
+SELECT 'at risk with no reason given', COUNT(*) FROM dbo.student_risk WHERE risk_points &gt; 0 AND reasons = ''
+UNION ALL
+SELECT 'attendance outside 0 to 100', COUNT(*) FROM dbo.student_risk WHERE attendance_4w_pct NOT BETWEEN 0 AND 100;
+
+-- name: C2 · Students per risk level
+SELECT risk_level, COUNT(*) AS students FROM dbo.student_risk GROUP BY risk_level ORDER BY MAX(risk_points) DESC;
+
+-- name: C3 · Each mentor's list
+SELECT m.mentor_name, COUNT(*) AS students, SUM(CASE WHEN r.risk_level = 'High' THEN 1 ELSE 0 END) AS high,
+       SUM(CASE WHEN r.risk_level = 'Medium' THEN 1 ELSE 0 END) AS medium
+FROM dbo.student_risk AS r JOIN dbo.dim_mentor AS m ON m.mentor_id = r.mentor_id
+GROUP BY m.mentor_id, m.mentor_name ORDER BY m.mentor_id;
+
+-- name: C4 · The early warning: students whose attendance dropped by 20 points or more against their own earlier weeks
+SELECT student_id, full_name, attendance_before_pct, attendance_2w_pct, avg_score_pct, risk_level
+FROM dbo.student_risk WHERE reasons LIKE '%dropping%' ORDER BY attendance_2w_pct, student_id;<!--/code--></code></pre>
+      <div class="you-should-see"><b>C1</b>: four zeros. <b>C2</b>: High 14, Medium 19, Watch 5, On track 82. <b>C3</b>: Joseph Mathew has the most High students (5). <b>C4</b>: 17 students. B0011, Kabir Nair, is at the top: 94.7% before, <b>0%</b> in the last two weeks, and an average score of 81%.</div>
+    </li>
+
+    <li><strong>Give mentors a place to act.</strong> In the warehouse's <b>Settings</b> → <b>SQL endpoint</b>, copy the connection string into <code>FABRIC_SQL_SERVER</code> in <code>.env</code>.
+      <pre data-file="mentor_app.py"><code class="lang-py"><!--code:major-02-student-success/mentor_app.py-->"""
+mentor_app.py - the mentor's to-do list: see who needs you, act, and log it.
+
+Run it with:  streamlit run mentor_app.py
+
+It uses each store for what it's good at:
+  reads the risk list from the Fabric warehouse  (analytical: scored from every lesson and test)
+  writes the action to Azure SQL                 (operational: one small, safe transaction)
+Mirroring then carries the action back to Fabric, and the next risk refresh shows it in the report.
+"""
+
+from contextlib import closing
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+
+import hub_db
+
+ACTIONS = ["Called", "Met in person", "Extra class booked", "Fee plan agreed"]
+ICONS = {"High": "🔴", "Medium": "🟠", "Watch": "🟡"}
+
+st.set_page_config(page_title="Student Success Hub", page_icon="🎓", layout="wide")
+st.title("🎓 Student Success Hub")
+st.caption("Who needs you today, why, and what has already been done.")
+
+
+def run(store: str, sql: str, params: tuple = ()):
+    """Run one statement and return a DataFrame, or None after showing a plain-words error."""
+    try:
+        with closing(hub_db.connect(store)) as conn:
+            columns, rows = hub_db.query(conn, sql, params)
+        return pd.DataFrame(rows, columns=columns)
+    except Exception as exc:
+        st.error(hub_db.friendly_error(exc))
+        return None
+
+
+mentors = run("azure", "SELECT mentor_id, full_name FROM hub.mentors ORDER BY mentor_id")
+if mentors is None or mentors.empty:
+    st.stop()
+names = dict(zip(mentors["mentor_id"], mentors["full_name"]))
+mentor_id = st.selectbox("I am", list(names), format_func=names.get)
+st.caption("Demo only: a real app takes the mentor from their sign-in and never lets them choose.")
+
+risk = run("fabric", """SELECT student_id, full_name, batch_code, risk_level, reasons, attendance_before_pct, attendance_2w_pct,
+                               avg_score_pct, last_contact_on, as_of
+                        FROM dbo.student_risk WHERE mentor_id = ? AND risk_points &gt; 0
+                        ORDER BY risk_points DESC, attendance_2w_pct, student_id""", (int(mentor_id),))
+log = run("azure", """SELECT i.student_id, s.full_name, i.action, i.note, i.logged_on
+                      FROM hub.interventions AS i JOIN hub.students AS s ON s.student_id = i.student_id
+                      WHERE i.mentor_id = ? ORDER BY i.intervention_id DESC""", (int(mentor_id),))
+if risk is None or log is None:
+    st.stop()
+
+todo, done = st.tabs([f"Needs attention ({len(risk)})", f"What I've done ({len(log)})"])
+with todo:
+    if risk.empty:
+        st.success("Nobody on your list needs attention.")
+    else:
+        st.caption(f"Scored on {risk['as_of'].iloc[0]}. Actions you log appear here after the next refresh.")
+    contacted = set(log["student_id"]) if not log.empty else set()
+    for s in risk.itertuples():
+        with st.container(border=True):
+            tick = " · ✅ contacted" if s.student_id in contacted else ""
+            st.markdown(f"{ICONS.get(s.risk_level, '')} **{s.full_name}** ({s.student_id}, {s.batch_code}) · {s.risk_level}{tick}")
+            st.write(f"Why: {s.reasons}. Attendance {s.attendance_before_pct}% before, {s.attendance_2w_pct}% in the last "
+                     f"two weeks. Average score {s.avg_score_pct}%.")
+            with st.form(f"form_{s.student_id}", clear_on_submit=True):
+                action = st.selectbox("What did you do?", ACTIONS, key=f"action_{s.student_id}")
+                note = st.text_input("Short note", max_chars=500, key=f"note_{s.student_id}")
+                if st.form_submit_button("Log it"):
+                    if not note.strip():
+                        st.warning("Write a short note, so the next person knows what was agreed.")
+                    else:
+                        ok = run("azure", "EXEC hub.usp_log_intervention ?, ?, ?, ?, ?",
+                                 (s.student_id, int(mentor_id), action, note.strip(), date.today()))
+                        if ok is not None:
+                            st.success(f"Logged: {action} · {s.full_name}")
+with done:
+    if log.empty:
+        st.info("Nothing logged yet.")
+    else:
+        st.dataframe(log, hide_index=True, width="stretch")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">streamlit run mentor_app.py</code></pre>
+      <p>Choose <b>Kavya Rao</b>, find Kabir Nair, choose <b>Called</b>, write a short note, and press <b>Log it</b>. Then close the loop: wait a minute for the mirror, run <code>EXEC dbo.usp_refresh_risk '2027-03-15';</code> again, and look at Kabir's row.</p>
+      <div class="you-should-see">Kavya's list with 10 names, each with its reasons in plain words. After the refresh, <code>last_action</code> says <b>Called</b>. The action went from the app to Azure SQL, to the mirror, to the warehouse, and you wrote no code to move it.</div>
+    </li>
+  </ol>
+
+  <h3>Day 5 · Share it safely, and let it run</h3>
+  <ol class="steps" start="12" style="counter-reset: step 11">
+    <li><strong>Build the model, the role and the report.</strong> In the warehouse: <b>New semantic model</b> → <code>sm_success_hub</code> → all three tables. Create the two relationships from <code>dim_mentor</code>, add the measures, then <b>Manage roles</b> → <b>New</b> → <code>Mentor</code> with the rule on <code>dim_mentor</code>.
+      <pre data-file="semantic_model/measures.dax"><code><!--code:major-02-student-success/semantic_model/measures.dax-->// measures.dax - the measures of the sm_success_hub semantic model (tables: student_risk, student_risk_history, dim_mentor).
+// Relationships: dim_mentor[mentor_id] 1 -&gt; * student_risk[mentor_id], and 1 -&gt; * student_risk_history[mentor_id].
+
+Students =
+COUNTROWS ( student_risk )
+
+High Risk =
+CALCULATE ( [Students], student_risk[risk_level] = "High" )
+
+Needs Attention =
+CALCULATE ( [Students], student_risk[risk_level] IN { "High", "Medium" } )
+
+Not Yet Contacted =
+CALCULATE ( [Needs Attention], ISBLANK ( student_risk[last_contact_on] ) )
+
+Contacted % =
+DIVIDE ( [Needs Attention] - [Not Yet Contacted], [Needs Attention] )
+
+Avg Attendance 2w =
+AVERAGE ( student_risk[attendance_2w_pct] )
+
+High Risk Over Time =
+CALCULATE ( COUNTROWS ( student_risk_history ), student_risk_history[risk_level] = "High" )<!--/code--></code></pre>
+      <pre data-file="semantic_model/roles.dax"><code><!--code:major-02-student-success/semantic_model/roles.dax-->// roles.dax - row-level security for sm_success_hub. One role: "Mentor".
+// Table: dim_mentor. The filter flows along the relationships to student_risk and student_risk_history.
+
+dim_mentor[mentor_email] = LOWER ( USERPRINCIPALNAME () )<!--/code--></code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Question</th><th>Visual</th><th>Fields</th></tr></thead>
+          <tbody>
+            <tr><td>Who do I call today?</td><td>Table, sorted by <code>risk_points</code></td><td>Name, level, reasons, attendance before and in the last two weeks, last contact</td></tr>
+            <tr><td>Are we keeping up?</td><td>Cards</td><td><code>High Risk</code>, <code>Not Yet Contacted</code>, <code>Contacted %</code></td></tr>
+            <tr><td>Is it getting better?</td><td>Line chart</td><td><code>as_of</code>, <code>High Risk Over Time</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      Save it as <code>rpt_success_hub</code>, then: <code>sm_success_hub</code> → <b>…</b> → <b>Security</b> → <code>Mentor</code> → <b>Test as role</b>.
+      <div class="you-should-see">as yourself (mentor 1, Asha): <b>20 students, 1 High, 2 Medium</b>. Without the role: 120, 14 and 19. As in P1, share the <em>report</em> with mentors, and don't add them to the workspace. Members and Contributors see everybody.</div>
+      <div class="callout warn"><span class="title">Security doesn't travel with the mirror</span>If you had masked phone numbers or filtered rows in Azure SQL as in N4, the mirrored copy would <em>still</em> show everything to anyone who can open <code>hub_mirror</code>. So keep that workspace to the two or three people who build it. The model leaves out emails and phone numbers for the same reason.</div>
+    </li>
+
+    <li><strong>Let it run.</strong> <b>+ New item</b> → <b>Pipeline</b> → <code>pl_refresh_risk</code> with one <b>Stored procedure</b> activity: warehouse <code>hub_wh</code>, procedure <code>dbo.usp_refresh_risk</code>, parameter <code>as_of</code>. For real use, its value is <b>Add dynamic content</b> → <code>@formatDateTime(utcNow(), 'yyyy-MM-dd')</code>, scheduled for just after the last lesson of the day. Our term is fixed in 2027, so test it with <code>2027-03-15</code>, and add a failure email as in P1.
+      <div class="you-should-see">a green run, and no change in C2: the procedure is safe to repeat. Only this one step needs a schedule. Mirroring and the eventstream run all the time.</div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">FROM hub_mirror.hub.students AS s
+JOIN hub_mirror.hub.sessions AS l
+  ON l.batch_code = s.batch_code
+…
+CASE WHEN EXISTS (… a tap …) THEN 1.0 ELSE 0.0 END</code></pre>
+      <div class="why"><p><strong>Finding what isn't there.</strong> First build every student-and-lesson pair that <em>should</em> exist. Then ask whether there's a tap for it. Start from the taps instead, and a student who never came would have no rows and an attendance of "unknown", not 0%.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">EXISTS (SELECT 1 …)</code></pre>
+      <div class="why"><p><strong>Counts once.</strong> Some students tap twice. A <code>JOIN</code> would give two rows for one lesson and push attendance over 100%. <code>EXISTS</code> only asks "at least one?", so double taps do no harm, and running <code>tap_in.py</code> twice is safe too.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">100 * AVG(CASE WHEN session_date &gt; DATEADD(DAY, -14, @as_of)
+               THEN present END) AS last_2w</code></pre>
+      <div class="why"><p><strong>Three windows in one pass.</strong> <code>CASE</code> without <code>ELSE</code> gives <code>NULL</code>, and <code>AVG</code> skips <code>NULL</code>s. So each average looks only at its own dates, and the table is read once.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">CASE WHEN a.before_2w - a.last_2w &gt;= 20
+     THEN 2 ELSE 0 END AS dropping</code></pre>
+      <div class="why"><p><strong>Compare people with themselves.</strong> A student who always comes 70% of the time isn't changing. One who goes from 95% to 33% is. This one line is the difference between N2's report and an early warning.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">CONCAT_WS(', ', CASE WHEN … THEN 'low attendance' END, …)</code></pre>
+      <div class="why"><p><strong>Reasons, not only a number.</strong> <code>CONCAT_WS</code> joins the parts with a comma and skips the empty ones. "High" on its own starts an argument. "Attendance dropping, fees overdue" starts a useful conversation.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">DELETE FROM dbo.student_risk_history WHERE as_of = @as_of;
+INSERT INTO dbo.student_risk_history …</code></pre>
+      <div class="why"><p><strong>Idempotent history.</strong> Each day is stored once, however often the procedure runs. Without the <code>DELETE</code>, a second run would double the trend line.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">connect("azure")    # write one action
+connect("fabric")   # read the scored list</code></pre>
+      <div class="why"><p><strong>Each store for its own job.</strong> Both accept the same Entra token and speak T-SQL, so one function serves both. Only the address differs.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">IF NOT EXISTS (SELECT 1 FROM hub.students
+    WHERE student_id = @student_id AND mentor_id = @mentor_id)
+    THROW 50001, 'That student is not assigned…', 1;</code></pre>
+      <div class="why"><p><strong>The database has the last word.</strong> The app only shows a mentor's own students, but another tool might not. A rule in the procedure holds for every caller.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · P2 Student Success Hub <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me build an early-warning system for students, one stage at a time. Explain each step.
+
+CONTEXT
+- Azure SQL Database brightpath, new schema hub: mentors, batches, students (with fee_overdue_inr), sessions
+  (every lesson), assessments, interventions. Mirrored into Fabric as hub_mirror.
+- Card taps: JSON events to a Fabric eventstream custom endpoint (Event Hubs protocol, Entra ID),
+  landing in the Eventhouse table attendance, visible to T-SQL as hub_lakehouse.dbo.attendance.
+- Fabric warehouse hub_wh. Python 3.12, mssql-python, azure-eventhub, azure-identity, streamlit, pandas.
+
+FILES TO CREATE
+- make_data.py: seeded term, 18 January to 15 March 2027. 120 students, 6 mentors, 4 batches, lessons on
+  Monday/Wednesday/Friday. Some students fade in the last two weeks. Include double taps and visitors' cards.
+- expected.py: risk per student on 2027-03-12 and 2027-03-15.
+- warehouse/02_refresh_risk.sql: @as_of parameter, one transaction, a reasons column, a daily history table.
+  Points: 2 = under 75% in 28 days; 2 = last 14 days at least 20 points below earlier; 2 = scores under 50%;
+  1 = fees overdue. High 4+, Medium 2-3, Watch 1.
+- tap_in.py: plays the lesson in real time; sleep and clock can be replaced in tests.
+- mentor_app.py: reads risk from Fabric, writes actions to Azure SQL through a stored procedure.
+
+RULES
+- Absence is worked out from the timetable, never sent as an event.
+- No keys, no passwords, ? parameters everywhere.
+- Every point has a readable reason. No rule may use a name, city or gender.
+
+DEFINITION OF DONE
+1. expected.py and the warehouse agree for all 120 students on both dates.
+2. An action logged in the app appears in student_risk after the mirror and one refresh.
+3. A mentor testing the role sees 20 students, not 120.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it calculate attendance from the taps alone, so that students who never came disappear? Do double taps push anyone over 100%? Did it write actions to the warehouse because that was easier? Did it add a rule you couldn't defend to a student's parents?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Stage</th><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td>Operational</td><td><code>python setup_hub.py</code></td><td>6 · 4 · 120 · 100 · 360 rows</td></tr>
+        <tr><td>Mirror</td><td>Monitor replication</td><td>Six tables, <b>Running</b></td></tr>
+        <tr><td>Live</td><td>Q2 after the lesson</td><td>25 · 25 · 27 · 24 arrived</td></tr>
+        <tr><td>Live</td><td>Q4 after the lesson</td><td>19 missing students</td></tr>
+        <tr><td>Risk</td><td>C1</td><td>Four zeros</td></tr>
+        <tr><td>Risk</td><td>C2 for 2027-03-12</td><td>High 13, Medium 19, Watch 5, On track 83</td></tr>
+        <tr><td>Risk</td><td>C2 for 2027-03-15</td><td>High 14, Medium 19, Watch 5, On track 82</td></tr>
+        <tr><td>App</td><td>Log an action with an empty note</td><td>A warning, and nothing is written</td></tr>
+        <tr><td>Loop</td><td>Log an action, wait, refresh</td><td><code>last_contact_on</code> is filled in</td></tr>
+        <tr><td>Security</td><td>Test as role, as mentor 1</td><td>20 students</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary>Mirroring won't start, or a table shows an error</summary><p>Check that the server's system-assigned identity is <b>On</b> and that you ticked only <code>hub</code> tables. If someone else owns the database, their account needs to grant yours <code>SELECT</code>, <code>ALTER ANY EXTERNAL MIRROR</code>, <code>VIEW DATABASE PERFORMANCE STATE</code> and <code>VIEW DATABASE SECURITY STATE</code>. You must be an Admin or Member of the workspace.</p></details>
+  <details class="fix"><summary>I need to run <code>setup_hub.py</code> again after mirroring has started</summary><p>The script drops and rebuilds the tables, and Microsoft doesn't document what mirroring does then. The safe order: stop the mirroring in Fabric, run the script, start it again. Starting copies every table afresh. Remember that the rebuild also deletes logged actions.</p></details>
+  <details class="fix"><summary><code>tap_in.py</code> says it couldn't send (Unauthorized)</summary><p>The account in <code>az account show</code> must be a <b>Member</b> or <b>Admin</b> of the workspace, in the same tenant. Check too that you copied the values from the <b>Entra ID Authentication</b> page and that the eventstream is <b>published</b>.</p></details>
+  <details class="fix"><summary>Taps arrive in the eventstream but not in <code>attendance</code></summary><p>The destination must use the <em>existing</em> table and the <b>Json</b> format. Column names must match those in Q0 exactly.</p></details>
+  <details class="fix"><summary>Q4 fails: <code>external_table('students')</code> not found</summary><p>The shortcut's name must be <code>students</code>. If your tenant doesn't let you create it, load <code>data/students.csv</code> into a normal KQL table called <code>students</code>, and write <code>students</code> instead of <code>external_table('students')</code>. That copy won't follow changes, so say so in your README.</p></details>
+  <details class="fix"><summary><code>Invalid object name 'hub_lakehouse.dbo.attendance'</code></summary><p>Check that OneLake availability is <b>Enabled</b> on the KQL database, and that the shortcut is under <b>Tables</b>, not <b>Files</b>. Then refresh the lakehouse's SQL analytics endpoint. Microsoft describes the copy to OneLake as near real time, so give new events a few minutes. If the count is still 2,622 after the lesson, wait and try again before you run the risk procedure.</p></details>
+  <details class="fix"><summary>Everyone has 0% attendance</summary><p>The <code>session_id</code> values don't match. In KQL, run <code>attendance | distinct session_id</code> and compare with <code>hub.sessions</code>. They look like <code>DA-27A-0315</code>.</p></details>
+  <details class="fix"><summary>The report shows no "last contact" after I logged one</summary><p>There are two waits: the mirror (about a minute), then a run of <code>usp_refresh_risk</code>. The app shows <b>✅ contacted</b> at once, because it reads the log directly from Azure SQL.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>What does mirroring do, and what does it not do?</summary><p>It keeps a read-only, near real-time copy of a database's tables in OneLake. It doesn't reshape the data, and it doesn't carry over row-level security or masking.</p></details>
+  <details class="check"><summary>Logging one phone call: is that a transactional or an analytical workload?</summary><p><strong>Transactional</strong> (OLTP): one small write that must be correct straight away. Scoring all students over eight weeks is <strong>analytical</strong> (OLAP).</p></details>
+  <details class="check"><summary>Why not run the risk score directly on the operational database?</summary><p>Heavy reads compete with the people using it, and the attendance events aren't in it.</p></details>
+  <details class="check"><summary>How do you find something that didn't happen?</summary><p>List what <em>should</em> have happened (every student in every lesson), then look for the gaps.</p></details>
+  <details class="check"><summary>When is Azure Event Hubs a better choice than an eventstream's custom endpoint?</summary><p>When systems outside Fabric also need to read the same events, or when they must be kept independently of Fabric.</p></details>
+  <details class="check"><summary>Which role usually owns each part: the hub schema, the eventstream, the report?</summary><p>Database administrator, data engineer, data analyst. In this project you did all three.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li><strong>Stop the mirroring first</strong>: open <code>hub_mirror</code> and stop the replication. Until you do, it keeps reading the database and using its free allowance. Then check that the database goes back to <b>Paused</b> after a while.</li>
+    <li>If you deleted the workspace while mirroring was on and the database still seems busy, Microsoft's fix is to run <code>EXEC sp_change_feed_disable_db;</code> in <code>brightpath</code>.</li>
+    <li>Turn off the schedule on <code>pl_refresh_risk</code>.</li>
+    <li>There's no Event Hubs namespace to delete this time. On a <strong>paid</strong> Fabric capacity, pause it.</li>
+    <li>Finished with the handbook? Delete the resource group and the Fabric workspaces, as described in <a href="../setup/costs.html#cleanup">S4</a>, after you've taken your screenshots.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/major-02-student-success/</code>. Keep the note on fairness, and add your own view.</li>
+    <li><strong>Screenshot</strong> the report as <code>docs/screenshot.png</code>, plus the live board during the lesson and one card in the mentor app. The students are fictional; say so.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>brightpath-student-success-hub</code>. Check that <code>.env</code> and <code>data/</code> aren't committed.</li>
+    <li><strong>Record the loop</strong> in two minutes: a student is missing, the score rises, the mentor logs a call, the report shows it.</li>
+    <li><strong>Topics</strong>: <code>microsoft-fabric</code> <code>azure-sql</code> <code>data-mirroring</code> <code>real-time-analytics</code> <code>kql</code> <code>power-bi</code> <code>streamlit</code> <code>dp-700</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Built an early-warning platform for a training institute: Azure SQL mirrored into Microsoft Fabric, live attendance through a keyless eventstream into an Eventhouse, and an explainable risk score in a Fabric warehouse that flagged seven disengaging students whom a term-average rule missed. Delivered mentor-level row security in Power BI, and a Streamlit app that writes actions back to the operational database. Verified all 120 scores against an independent answer sheet.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>"Her term attendance was 76%. The report said 'fine'. She had been to one class in two weeks. Averages have a long memory, and they hide exactly the students who need a call. So I built an early-warning hub that compares each student with their own past: Azure SQL mirrored into Microsoft Fabric, live card taps, and a score that explains itself. The hardest part? The door never tells you who <em>didn't</em> walk through it. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #MicrosoftFabric #DataForGood"</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>Often late</h4><p>Add one point for students who were late to three or more of their last six lessons. Agree the wording of the reason first, and change <code>expected.py</code> too.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Good news</h4><p>List the students whose attendance <em>rose</em> by 20 points. Mentors make those calls too.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>An alert at five past ten</h4><p>Use Fabric <b>Activator</b> on Q4 to message a mentor when one of their High students hasn't arrived.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Real sign-in</h4><p>Replace the app's "I am" list with Microsoft Entra sign-in, so that nobody can choose to be someone else.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Did the call help?</h4><p>Compare attendance two weeks before and two weeks after each action. Then explain why this doesn't yet <em>prove</em> that calling works.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Test it for fairness</h4><p>Are students in one batch flagged more often than in the others? Find out why before you decide whether it's a problem.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">You've finished the handbook 🎉</span>
+    You started with one CSV file (M1) and you end with a platform that notices an empty chair. Your GitHub now tells one connected story in twelve projects. Three things to do next: tick off the <a href="../start/dp900-map.html">DP-900 map</a> and book the exam, choose your next certification at the bottom of that page, and polish your <a href="../setup/github-publish.html">GitHub profile</a> so that P1 and P2 are the first things a hiring manager sees.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N1 · Daily Sales Pipeline · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Build a scheduled Azure Data Factory pipeline: check a daily file arrived in the data lake, copy it to a staging table, validate and MERGE it into a fact table with a stored procedure, keep rejected rows with reasons, and log every run. Keyless with managed identity. DP-900 data ingestion and processing.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="minor-01">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Minor project · N1</p>
+  <h1>Daily Sales Pipeline (Data Factory)</h1>
+  <p class="lead">Every morning ShopNest's shop system drops yesterday's orders into the data lake you built in M4, and every morning someone copies it into the reporting database by hand. In this project you replace that person with an <strong>Azure Data Factory</strong> pipeline: it checks the file arrived, copies it into a staging table, lets a stored procedure refuse the bad rows and merge the good ones, and logs every run. Then a schedule runs it for you.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>3–4 hours</span></div>
+    <div><b>Level</b><span>Intermediate</span></div>
+    <div><b>Azure cost</b><span>A few rupees (pay per run)</span></div>
+    <div><b>Industry</b><span>E-commerce</span></div>
+    <div><b>Role</b><span>Data engineer</span></div>
+    <div><b>DP-900</b><span>Analytics: data ingestion and processing</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Kabir, Operations Lead, ShopNest</span>
+    "Our sales report is only as good as whoever loaded yesterday's file. Last week the file arrived late and nobody noticed for two days. Then a typo in a product code broke the whole load. And when a customer returns something, the report counts the order twice. I want the numbers to be there by 7 every morning, the same way every day, and I want to know when a file is missing or has bad rows in it."
+  </div>
+  <p><strong>Raushan's note:</strong> "This is the most common job in data engineering: move a file from where it lands to where people use it, every day, without anyone touching it. The hard part isn't the copy. It's what happens when the file is late, when rows are wrong, and when the same day is loaded twice. Design for those three from the start."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li>An <strong>Azure Data Factory</strong> with two <strong>linked services</strong>, two <strong>datasets</strong> and one <strong>pipeline</strong></li>
+        <li>A <strong>parameterised</strong> pipeline: one <code>run_date</code> picks the right folder in the lake</li>
+        <li><strong>Get Metadata</strong> + <strong>If Condition</strong>: no file, the run fails with a clear message</li>
+        <li>A <strong>Copy</strong> activity into a <strong>staging table</strong>, with the source file name added to every row</li>
+        <li>A <strong>stored procedure</strong> that checks 9 rules, keeps refused rows <strong>with a reason</strong>, and <strong>MERGEs</strong> the rest</li>
+        <li><strong>Late corrections</strong> (returns, cancellations) update the original order instead of duplicating it</li>
+        <li><strong>Idempotent</strong>: loading the same day twice changes nothing</li>
+        <li>A <strong>schedule trigger</strong> at 06:30 India time that loads yesterday's file</li>
+        <li><strong>No secrets</strong>: the factory signs in to the lake and the database with its <strong>managed identity</strong></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I built a daily batch pipeline in Azure Data Factory for an e-commerce company. It checks the day's file has landed in the data lake, copies it into a staging table, and calls a stored procedure that validates every row against nine rules, writes refused rows to a data-quality table with the reason, and MERGEs the rest into a fact table, so late returns update the original order. Every run is logged with counts, and re-running a day changes nothing. A schedule trigger loads yesterday's file at 06:30, and the factory uses its managed identity for both the lake and the database, so there are no passwords anywhere."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/02-core-concepts.html#pipelines" target="_blank" rel="noopener"><b>Data, Decoded · Ch 02</b>Data pipelines: ETL and ELT</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/02-core-concepts.html#batch-stream" target="_blank" rel="noopener"><b>Data, Decoded · Ch 02</b>Batch and stream processing</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#ingest" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Ingesting data for analytics</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/03-relational-sql.html#dml" target="_blank" rel="noopener"><b>Data, Decoded · Ch 03</b>Changing data with SQL (DML)</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/examine-components-of-modern-data-warehouse/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore fundamentals of large-scale analytics</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/data-factory/introduction" target="_blank" rel="noopener"><b>Microsoft Learn</b>What is Azure Data Factory?</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/data-factory/concepts-pipelines-activities" target="_blank" rel="noopener"><b>Microsoft Learn</b>Pipelines and activities</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/data-factory/data-factory-service-identity" target="_blank" rel="noopener"><b>Microsoft Learn</b>Managed identity for Data Factory</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: N1 build-along</a>
+  </div>
+
+  <h3>Data Factory's building blocks</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Block</th><th>What it is</th><th>In this project</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Linked service</strong></td><td>How to connect to a store: its address and how to sign in. Like a connection string, without the secret.</td><td><code>ls_adls_lake</code> (the M4 lake), <code>ls_sql_shopnest</code> (Azure SQL)</td></tr>
+        <tr><td><strong>Dataset</strong></td><td>Which data inside that store, and its shape</td><td><code>ds_daily_orders_csv</code> (one day's CSV), <code>ds_stg_orders</code> (the staging table)</td></tr>
+        <tr><td><strong>Activity</strong></td><td>One step: copy, run a procedure, check something, branch</td><td>Get Metadata, If Condition, Copy, Stored Procedure, Fail</td></tr>
+        <tr><td><strong>Pipeline</strong></td><td>A group of activities that run together, with parameters</td><td><code>pl_daily_orders</code> with parameter <code>run_date</code></td></tr>
+        <tr><td><strong>Trigger</strong></td><td>When a pipeline runs: on a schedule, in time windows, or when a file arrives</td><td><code>tr_daily_0630</code>: every day at 06:30 India time</td></tr>
+        <tr><td><strong>Integration runtime</strong></td><td>The compute that does the work</td><td>The default <b>AutoResolveIntegrationRuntime</b> (Azure-hosted). A <em>self-hosted</em> one is for data inside a company network.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>ETL or ELT?</h3>
+  <p><strong>ETL</strong> (extract, transform, load) cleans data <em>on the way</em> into the target. <strong>ELT</strong> loads it first, then transforms it <em>inside</em> the target, using the target's own engine. This pipeline is ELT: the Copy activity moves the file as it is (all text) into staging, and the stored procedure does the transforming in Azure SQL. That keeps the copy simple and puts every rule in one place you can read and test.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure Data Factory</strong> (V2)</td><td>Orchestration: check, copy, call the procedure, schedule</td><td>Azure's managed pipeline service, and DP-900's example of a data integration tool. You pay per activity run; nothing runs (or bills) between runs.</td></tr>
+        <tr><td><strong>ADLS Gen2</strong> (your M4 account)</td><td>Where the daily files land</td><td>The lake you already built, in the <code>bronze</code> zone</td></tr>
+        <tr><td><strong>Azure SQL Database</strong> (new database on your M3 server, free offer)</td><td>Staging, rules, fact table, rejects, run log</td><td>The free offer allows 10 databases per subscription, so a second one costs nothing</td></tr>
+        <tr><td><strong>T-SQL</strong>: <code>MERGE</code>, <code>TRY_CONVERT</code>, <code>OUTPUT</code></td><td>Validation and upsert</td><td>Set-based: the whole file in a few statements, inside one transaction</td></tr>
+        <tr><td><strong>Python</strong>: azure-storage-blob, mssql-python</td><td>Make test files, upload them, set up and check the database</td><td>The same libraries as M3 and M4</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>Your M4 storage account <code>strrdata&lt;yourname&gt;</code> has a <code>lake</code> container (<a href="mini-04-storage-locker.html">M4</a>), and you still have the <b>Storage Blob Data Contributor</b> role on it.</li>
+    <li>Your M3 server <code>sql-rrdata-&lt;yourname&gt;</code> exists and you are its Microsoft Entra admin (<a href="mini-03-azure-sql.html">M3</a>).</li>
+    <li>You've read <a href="../setup/costs.html">S4</a>. Data Factory bills per activity run; this project runs a few dozen activities in total.</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">How this release was tested</span>
+    The handbook's rule is to test without creating Azure resources, so here is exactly what ran. <strong>The stored procedure ran for real</strong> on SQL Server 2022 (rewritten onto temporary tables): all eight runs, including the re-run of day 7, matched <code>expected.py</code> row for row and reason for reason, with the same final totals. <code>upload.py</code> ran against <strong>Azurite</strong> (the local storage emulator), and <code>check_load.py</code> ran against a mocked database, including a deliberate mismatch. All SQL files passed SQL Server's parser. The six pipeline JSON files were checked for valid JSON and for names that refer to each other correctly. <strong>Not run</strong>: Data Factory itself, the managed-identity sign-ins, and <code>security.sql</code> on Azure SQL. The Studio steps follow Microsoft's documentation, December 2026. If a screen looks different, the JSON files are the source of truth.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow one day's orders file from the lake to the fact table.">
+    <svg viewBox="0 0 920 430" role="img" aria-label="Architecture: upload.py drops a daily file in the lake; a Data Factory pipeline checks it, copies it to a staging table and calls a stored procedure that writes the fact table, the rejects table and the run log">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="190" height="390" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="215" y="20" width="200" height="390" rx="14"/><text class="zone-label" x="231" y="42">Lake (M4)</text>
+      <rect class="zone" x="430" y="20" width="220" height="390" rx="14"/><text class="zone-label" x="446" y="42">adf-rrdata-&lt;yourname&gt;</text>
+      <rect class="zone" x="665" y="20" width="245" height="390" rx="14"/><text class="zone-label" x="681" y="42">Azure SQL · shopnest_dw</text>
+
+      <g class="node local" id="n-make"><rect x="30" y="65" width="150" height="60" rx="12"/><text x="105" y="91" text-anchor="middle">🧪 make_daily_files</text><text class="sub" x="105" y="110" text-anchor="middle">7 days, planted errors</text></g>
+      <g class="node local" id="n-up"><rect x="30" y="150" width="150" height="60" rx="12"/><text x="105" y="176" text-anchor="middle">⬆️ upload.py</text><text class="sub" x="105" y="195" text-anchor="middle">"the shop system"</text></g>
+      <g class="node local" id="n-check"><rect x="30" y="330" width="150" height="60" rx="12"/><text x="105" y="356" text-anchor="middle">✅ check_load.py</text><text class="sub" x="105" y="375" text-anchor="middle">vs expected.py</text></g>
+
+      <g class="node azure" id="n-file"><rect x="230" y="140" width="170" height="80" rx="12"/><text x="315" y="166" text-anchor="middle">📄 orders.csv</text><text class="sub" x="315" y="186" text-anchor="middle">bronze/shopnest/daily_orders/</text><text class="sub" x="315" y="203" text-anchor="middle">date=2027-01-01/</text></g>
+
+      <g class="node azure" id="n-trig"><rect x="445" y="60" width="190" height="50" rx="12"/><text x="540" y="83" text-anchor="middle">⏰ tr_daily_0630</text><text class="sub" x="540" y="100" text-anchor="middle">run_date = yesterday</text></g>
+      <g class="node azure" id="n-meta"><rect x="445" y="130" width="190" height="50" rx="12"/><text x="540" y="153" text-anchor="middle">🔎 Get Metadata</text><text class="sub" x="540" y="170" text-anchor="middle">exists? → If / Fail</text></g>
+      <g class="node azure" id="n-copy"><rect x="445" y="200" width="190" height="50" rx="12"/><text x="540" y="223" text-anchor="middle">📋 Copy</text><text class="sub" x="540" y="240" text-anchor="middle">+ source_file column</text></g>
+      <g class="node azure" id="n-sp"><rect x="445" y="270" width="190" height="50" rx="12"/><text x="540" y="293" text-anchor="middle">⚙️ Stored Procedure</text><text class="sub" x="540" y="310" text-anchor="middle">run_date, run id</text></g>
+      <g class="node secret" id="n-mi"><rect x="445" y="345" width="190" height="50" rx="12"/><text x="540" y="368" text-anchor="middle">🪪 managed identity</text><text class="sub" x="540" y="385" text-anchor="middle">no passwords, no keys</text></g>
+
+      <g class="node azure" id="n-stg"><rect x="680" y="130" width="215" height="50" rx="12"/><text x="787" y="153" text-anchor="middle">stg.orders_daily</text><text class="sub" x="787" y="170" text-anchor="middle">all text, emptied each run</text></g>
+      <g class="node azure" id="n-proc"><rect x="680" y="200" width="215" height="50" rx="12"/><text x="787" y="223" text-anchor="middle">etl.usp_load_orders</text><text class="sub" x="787" y="240" text-anchor="middle">9 rules · MERGE</text></g>
+      <g class="node azure" id="n-fact"><rect x="680" y="270" width="215" height="40" rx="12"/><text x="787" y="295" text-anchor="middle">dbo.fact_orders</text></g>
+      <g class="node azure" id="n-dq"><rect x="680" y="318" width="105" height="40" rx="12"/><text x="732" y="343" text-anchor="middle">dq.rejected</text></g>
+      <g class="node azure" id="n-log"><rect x="790" y="318" width="105" height="40" rx="12"/><text x="842" y="343" text-anchor="middle">etl.load_log</text></g>
+
+      <path class="link" id="l-mu" d="M105,125 L105,150"/>
+      <path class="link" id="l-uf" d="M180,180 L230,180"/>
+      <path class="link" id="l-tm" d="M540,110 L540,130"/>
+      <path class="link" id="l-fm" d="M400,165 L445,155"/>
+      <path class="link" id="l-mc" d="M540,180 L540,200"/>
+      <path class="link" id="l-fc" d="M400,195 L445,225"/>
+      <path class="link" id="l-cs" d="M635,225 C660,225 660,155 680,155"/>
+      <path class="link" id="l-cp" d="M540,250 L540,270"/>
+      <path class="link" id="l-pp" d="M635,295 C655,295 660,225 680,225"/>
+      <path class="link" id="l-pf" d="M787,250 L787,270"/>
+      <path class="link" id="l-pd" d="M740,250 C700,280 700,300 720,318"/>
+      <path class="link" id="l-pl" d="M840,250 C880,280 880,300 850,318"/>
+      <path class="link" id="l-cl" d="M180,360 C400,420 700,420 790,350"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["n-make","l-mu","n-up","l-uf","n-file"],"text":"Each morning ShopNest's shop system drops <b>yesterday's orders</b> into the lake, one folder per day. On your laptop, <b>upload.py</b> plays that part with seven files that contain the problems real files have."},
+        {"on":["n-trig","l-tm","n-meta","l-fm","n-file"],"text":"At 06:30 India time the <b>trigger</b> starts the pipeline with <b>run_date = yesterday</b>. <b>Get Metadata</b> asks the lake whether that day's file exists. If not, a <b>Fail</b> activity stops the run with a clear message, and the run shows red in Monitor."},
+        {"on":["n-file","l-fc","n-copy","l-cs","n-stg"],"text":"<b>Copy</b> empties the staging table, then loads the file into it <b>as text</b>, adding the file's path to every row. Nothing is rejected here, so a bad value can't crash the copy."},
+        {"on":["n-copy","l-cp","n-sp","l-pp","n-proc"],"text":"The <b>Stored Procedure</b> activity calls <b>etl.usp_load_orders</b> with the run date and the pipeline's run id."},
+        {"on":["n-proc","l-pd","n-dq","l-pf","n-fact","l-pl","n-log"],"text":"In one transaction the procedure gives each bad row its first broken rule and keeps it in <b>dq.rejected_orders</b>, <b>MERGEs</b> the good rows into <b>dbo.fact_orders</b> (new orders inserted, changed ones updated), and writes the counts to <b>etl.load_log</b>."},
+        {"on":["n-mi","n-file","n-stg"],"text":"The factory signs in to both the lake and the database as <b>itself</b>: a <b>managed identity</b> that Azure creates and rotates. It has only the rights it needs: read the lake, write staging, run one procedure."},
+        {"on":["n-check","l-cl","n-log"],"text":"<b>check_load.py</b> compares every logged run with <b>expected.py</b>, the answer sheet you worked out on your laptop."}
+      ]
+    </script>
+    <figcaption>N1 architecture. Green: your code. Blue: Azure. Amber: identity.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Where rules run</td><td><strong>Stored procedure</strong> after a plain copy (ELT)</td><td>Mapping data flows; checks in Python</td><td>Data flows spin up a Spark cluster (minutes to start, billed per vCore-hour) for a 200-row file. T-SQL is instant, testable on your laptop, and every rule is in one file.</td></tr>
+        <tr><td>Staging columns</td><td><strong>All text</strong></td><td>Typed columns</td><td>With a <code>DATE</code> column, one bad date fails the whole Copy. As text, every row lands, and the procedure refuses the bad ones <em>with a reason</em>.</td></tr>
+        <tr><td>Loading</td><td><strong>MERGE</strong> on <code>order_id</code></td><td>Plain INSERT; delete the day and reload</td><td>Returns and cancellations arrive days later for older orders. MERGE updates them in place. Delete-and-reload only works if corrections stay inside their own day.</td></tr>
+        <tr><td>Re-runs</td><td><strong>Idempotent</strong>: same input, same result</td><td>"Don't run it twice"</td><td>Someone will run it twice. A pipeline that's safe to re-run is a pipeline you can fix by pressing a button.</td></tr>
+        <tr><td>Sign-in</td><td><strong>System-assigned managed identity</strong></td><td>SQL password or storage key in the linked service; Key Vault</td><td>No secret exists to leak or rotate. Key Vault is right when a source <em>only</em> supports keys.</td></tr>
+        <tr><td>Trigger</td><td><strong>Schedule</strong>, 06:30 IST, yesterday's date</td><td>Storage event trigger; tumbling window</td><td>The shop system delivers by 06:00. An event trigger fires on arrival instead, a good "take it further". A tumbling window trigger suits backfilling many past days.</td></tr>
+        <tr><td>Orchestrator</td><td><strong>Azure Data Factory</strong></td><td>Fabric Data Factory pipelines; Synapse pipelines</td><td>The same engine and the same JSON in all three. ADF needs no Fabric capacity, and it's the one DP-900 names.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>shopnest-sales-pipeline/
+├── .env.example          ← copy to .env: account, server, database, factory name
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── make_daily_files.py   ← 7 days of orders, with planted problems
+├── expected.py           ← the answer sheet, in plain Python
+├── db.py                 ← connect to Azure SQL (from M3)
+├── setup_db.py           ← run the SQL files
+├── upload.py             ← drop a day's file in the lake
+├── check_load.py         ← compare Azure SQL with expected.py
+├── sql/
+│   ├── schema.sql        ← stg, dq, etl and dbo tables
+│   ├── procedures.sql    ← etl.usp_load_orders
+│   ├── security.sql      ← the factory's database user
+│   └── checks.sql        ← questions to ask after a run
+└── pipeline/             ← the Data Factory objects as JSON
+    ├── linkedService/ls_adls_lake.json, ls_sql_shopnest.json
+    ├── dataset/ds_daily_orders_csv.json, ds_stg_orders.json
+    ├── pipeline/pl_daily_orders.json
+    └── trigger/tr_daily_0630.json</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the project folder, virtual environment and files.</strong> Name the folder <code>shopnest-sales-pipeline</code>.
+      <pre data-file="requirements.txt"><code><!--code:minor-01-sales-pipeline/requirements.txt-->azure-storage-blob&gt;=12.20,&lt;13
+azure-identity&gt;=1.19,&lt;2
+mssql-python&gt;=1.0,&lt;2
+python-dotenv&gt;=1.0,&lt;2<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:minor-01-sales-pipeline/.gitignore--># Secrets and settings - never commit
+.env
+
+# Generated by make_daily_files.py (rebuild any time)
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:minor-01-sales-pipeline/.env.example--># Copy this file to .env and replace the placeholder values.
+# .env is listed in .gitignore - it never goes to GitHub. No passwords or keys: run `az login`.
+
+# Your M4 storage account (the "lake" container)
+AZURE_STORAGE_ACCOUNT=strrdata&lt;yourname&gt;
+
+# Your M3 server, and the NEW database for this project
+AZURE_SQL_SERVER=sql-rrdata-&lt;yourname&gt;.database.windows.net
+AZURE_SQL_DATABASE=shopnest_dw
+
+# Your data factory's name (its managed identity becomes a database user)
+ADF_NAME=adf-rrdata-&lt;yourname&gt;
+
+# Advanced, optional: only for local emulators
+AZURE_STORAGE_CONNECTION_STRING=
+AZURE_SQL_CONNECTION_STRING=<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt</code></pre>
+      Copy <code>.env.example</code> to <code>.env</code> and fill in your names. You'll create the factory in step 5; its name is already decided: <code>adf-rrdata-&lt;yourname&gt;</code>.
+    </li>
+
+    <li><strong>Make a week of files, and work out the answers first.</strong> Real files are never clean, so these aren't either. Each day has its own problem: odd capital letters in the status, a product that doesn't exist, a date in month 13, a negative price, and returns and cancellations for orders loaded on earlier days.
+      <pre data-file="make_daily_files.py"><code class="lang-py"><!--code:minor-01-sales-pipeline/make_daily_files.py-->"""
+make_daily_files.py - ShopNest's daily order exports for 1 to 7 January 2027.
+
+Every morning ShopNest's shop system drops yesterday's orders as one CSV.
+Real files are never perfect, so these contain the problems a pipeline
+must handle: duplicates, unknown products, bad dates, typos, and late
+corrections to earlier days (returns and cancellations arrive later).
+
+Run:  python make_daily_files.py   -&gt; data/daily/orders_2027-01-01.csv ... 07
+"""
+
+import csv
+import random
+from datetime import date, timedelta
+from pathlib import Path
+
+HERE = Path(__file__).parent
+OUT = HERE / "data" / "daily"
+FIELDS = ["order_id", "order_date", "customer_id", "city", "product_id", "category",
+          "quantity", "unit_price_inr", "payment_method", "status"]
+
+# The same catalogue as M1 (id, category, price)
+PRODUCTS = [("P001", "Kitchen", 899), ("P002", "Kitchen", 749), ("P003", "Kitchen", 549), ("P004", "Kitchen", 2199),
+            ("P005", "Kitchen", 1149), ("P006", "Kitchen", 399), ("P007", "Cleaning", 299), ("P008", "Cleaning", 1299),
+            ("P009", "Cleaning", 249), ("P010", "Cleaning", 599), ("P011", "Bedroom", 1099), ("P012", "Bedroom", 1499),
+            ("P013", "Bedroom", 1399), ("P014", "Bedroom", 999), ("P015", "Dining", 2499), ("P016", "Dining", 1299),
+            ("P017", "Dining", 449), ("P018", "Dining", 349), ("P019", "Decor", 1199), ("P020", "Decor", 699)]
+CITIES = ["Noida", "Delhi", "Gurugram", "Mumbai", "Pune", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Jaipur"]
+PAYMENTS = ["UPI", "UPI", "UPI", "Card", "Card", "Cash on delivery", "Net banking"]
+START = date(2027, 1, 1)
+DAYS = 7
+
+
+def clean_order(rng: random.Random, n: int, day: date) -&gt; dict:
+    pid, category, price = rng.choice(PRODUCTS)
+    return {"order_id": f"SN2{day:%m%d}{n:04d}", "order_date": day.isoformat(),
+            "customer_id": f"C{rng.randrange(1, 8001):05d}", "city": rng.choice(CITIES),
+            "product_id": pid, "category": category, "quantity": str(rng.choice([1, 1, 1, 2, 2, 3])),
+            "unit_price_inr": str(price), "payment_method": rng.choice(PAYMENTS), "status": "Delivered"}
+
+
+def make_files(seed: int = 27) -&gt; dict[str, int]:
+    rng = random.Random(seed)
+    OUT.mkdir(parents=True, exist_ok=True)
+    days: dict[date, list[dict]] = {}
+    for d in range(DAYS):
+        day = START + timedelta(days=d)
+        days[day] = [clean_order(rng, n, day) for n in range(1, rng.randint(150, 220) + 1)]
+
+    def day(n: int) -&gt; list[dict]:
+        return days[START + timedelta(days=n - 1)]
+
+    # Day 1: lower-case statuses (fixed, not rejected) and one exact duplicate line
+    day(1)[3]["status"] = "delivered"
+    day(1)[8]["status"] = "RETURNED"
+    day(1).append(dict(day(1)[10]))
+    # Day 2: unknown products and zero quantities
+    for i in (5, 6, 7):
+        day(2)[i]["product_id"] = "P099"
+    for i in (20, 21):
+        day(2)[i]["quantity"] = "0"
+    # Day 3: missing customers, an impossible date, a future date
+    for i in (2, 4):
+        day(3)[i]["customer_id"] = ""
+    day(3)[30]["order_date"] = "2027-13-03"
+    day(3)[31]["order_date"] = "2027-01-09"
+    # Day 4: a negative price and a status nobody recognises
+    day(4)[12]["unit_price_inr"] = "-549"
+    for i in (40, 41):
+        day(4)[i]["status"] = "Shipped"
+    # Day 5: eight of day 4's orders come back as returns (late corrections), plus a duplicate
+    for src in day(4)[60:68]:
+        day(5).append({**src, "status": "Returned"})
+    day(5).append(dict(day(5)[0]))
+    # Day 6: a clean day
+    # Day 7: a row with no order id, and six of day 5's orders cancelled
+    day(7)[15]["order_id"] = ""
+    for src in day(5)[100:106]:
+        day(7).append({**src, "status": "Cancelled"})
+
+    written = {}
+    for d, rows in days.items():
+        path = OUT / f"orders_{d.isoformat()}.csv"
+        with path.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        written[path.name] = len(rows)
+    return written
+
+
+if __name__ == "__main__":
+    for name, n in make_files().items():
+        print(f"{name}  {n:4} rows")<!--/code--></code></pre>
+      <pre data-file="expected.py"><code class="lang-py"><!--code:minor-01-sales-pipeline/expected.py-->"""
+expected.py - what the pipeline SHOULD do, worked out in plain Python.
+
+It applies the same rules as etl.usp_load_orders, in the same order, to the
+same files, so you know the right answer before you look at Azure:
+rows inserted, updated, unchanged and refused for each day, and the totals.
+
+Run:  python expected.py            (all seven days, then day 7 again)
+"""
+
+import csv
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).parent
+DAILY = HERE / "data" / "daily"
+PRODUCTS = {f"P{n:03d}" for n in range(1, 21)}
+STATUSES = {"delivered", "returned", "cancelled"}
+
+
+def to_date(text: str):
+    try:
+        return date.fromisoformat(text) if len(text) == 10 else None
+    except ValueError:
+        return None
+
+
+def to_int(text: str):
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def reason_for(row: dict, seen: set, run_date: date) -&gt; str | None:
+    """The first rule a row breaks, in the same order as the procedure."""
+    order_id = (row["order_id"] or "").strip()
+    if not order_id:
+        return "missing order_id"
+    if row["order_id"] in seen:
+        return "duplicate in file"
+    seen.add(row["order_id"])
+    d = to_date(row["order_date"])
+    if d is None:
+        return "bad order_date"
+    if d &gt; run_date:
+        return "order_date in the future"
+    if not (row["customer_id"] or "").strip():
+        return "missing customer_id"
+    if row["product_id"] not in PRODUCTS:
+        return "unknown product_id"
+    q = to_int(row["quantity"])
+    if q is None or q &lt;= 0:
+        return "bad quantity"
+    p = to_int(row["unit_price_inr"])
+    if p is None or p &lt;= 0:
+        return "bad price"
+    if (row["status"] or "").strip().lower() not in STATUSES:
+        return "unknown status"
+    return None
+
+
+def load_day(fact: dict, run_date: date) -&gt; dict:
+    """One pipeline run: check, then upsert into `fact` (a dict standing in for dbo.fact_orders)."""
+    path = DAILY / f"orders_{run_date.isoformat()}.csv"
+    with path.open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    seen, result = set(), {"staged": len(rows), "inserted": 0, "updated": 0, "unchanged": 0, "rejected": 0, "reasons": {}}
+    for row in rows:
+        reason = reason_for(row, seen, run_date)
+        if reason:
+            result["rejected"] += 1
+            result["reasons"][reason] = result["reasons"].get(reason, 0) + 1
+            continue
+        status = row["status"].strip().capitalize()
+        new = {"order_date": row["order_date"], "quantity": int(row["quantity"]), "price": int(row["unit_price_inr"]),
+               "payment": row["payment_method"].strip(), "status": status}
+        old = fact.get(row["order_id"].strip())
+        if old is None:
+            fact[row["order_id"].strip()] = new
+            result["inserted"] += 1
+        elif (old["status"], old["quantity"], old["price"], old["payment"]) != (new["status"], new["quantity"], new["price"], new["payment"]):
+            old.update({k: new[k] for k in ("status", "quantity", "price", "payment")})
+            result["updated"] += 1
+        else:
+            result["unchanged"] += 1
+    return result
+
+
+def totals(fact: dict) -&gt; dict:
+    return {"orders": len(fact), "sales_inr": sum(o["quantity"] * o["price"] for o in fact.values()),
+            "returned": sum(o["status"] == "Returned" for o in fact.values()),
+            "cancelled": sum(o["status"] == "Cancelled" for o in fact.values())}
+
+
+def run_all() -&gt; tuple[list[tuple[date, dict]], dict]:
+    fact: dict = {}
+    runs = []
+    days = sorted(date.fromisoformat(p.stem.removeprefix("orders_")) for p in DAILY.glob("orders_*.csv"))
+    for d in days + days[-1:]:          # the last day twice: a re-run must change nothing
+        runs.append((d, load_day(fact, d)))
+    return runs, totals(fact)
+
+
+if __name__ == "__main__":
+    if not DAILY.exists():
+        raise SystemExit("Run 'python make_daily_files.py' first.")
+    runs, t = run_all()
+    print(f"{'run_date':&lt;12}{'staged':&gt;7}{'inserted':&gt;9}{'updated':&gt;8}{'unchanged':&gt;10}{'rejected':&gt;9}   reasons")
+    for d, r in runs:
+        reasons = ", ".join(f"{k} {v}" for k, v in sorted(r["reasons"].items()))
+        print(f"{d.isoformat():&lt;12}{r['staged']:&gt;7}{r['inserted']:&gt;9}{r['updated']:&gt;8}{r['unchanged']:&gt;10}{r['rejected']:&gt;9}   {reasons}")
+    print(f"\nfact_orders: {t['orders']:,} orders · ₹{t['sales_inr']:,} sales · {t['returned']} returned · {t['cancelled']} cancelled")
+    print(f"rejected in total (first runs): {sum(r['rejected'] for _, r in runs[:-1])}")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python make_daily_files.py
+python expected.py</code></pre>
+      <div class="you-should-see">seven files in <code>data/daily/</code>, then a table of eight runs (day 7 twice) ending with <b>fact_orders: 1,276 orders · ₹2,112,462 sales · 9 returned · 6 cancelled</b>. The second day 7 run shows 0 inserted, 0 updated, 165 unchanged: that's what idempotent looks like.</div>
+    </li>
+
+    <li><strong>Create the database <code>shopnest_dw</code></strong> on your M3 server, the same way as in M3: portal → <b>SQL databases</b> → <b>Create</b> → <b>Apply offer</b> (free), server <code>sql-rrdata-&lt;yourname&gt;</code>, name <code>shopnest_dw</code>, and when the free limit is reached: <b>Auto-pause the database until next month</b>. Then let Azure services in: the <b>server</b> → <b>Networking</b> → <b>Exceptions</b> → tick <b>Allow Azure services and resources to access this server</b> → <b>Save</b>.
+      <div class="callout warn"><span class="title">Why that tick box?</span>Data Factory's Azure-hosted integration runtime connects from Azure's own addresses, not from your laptop's IP. Without the exception, every Copy fails with a firewall error. In a company you'd use a managed virtual network and private endpoints instead; that costs money and is overkill here.</div>
+    </li>
+
+    <li><strong>Write the SQL.</strong> Four schemas keep the jobs apart: <code>stg</code> (today's file, as received), <code>dq</code> (refused rows), <code>etl</code> (the pipeline's log and procedure) and <code>dbo</code> (the clean data reports read).
+      <pre data-file="sql/schema.sql"><code class="lang-sql"><!--code:minor-01-sales-pipeline/sql/schema.sql-->-- schema.sql - the tables ShopNest's daily pipeline loads into (Azure SQL Database: shopnest_dw)
+-- Four schemas keep the jobs apart:
+--   stg  staging: today's file, exactly as received (all text), emptied before each copy
+--   dq   data quality: rows we refused, and why
+--   etl  the pipeline's own log
+--   dbo  the clean, trusted data that reports read
+-- Safe to run again: it drops and recreates everything.
+
+IF OBJECT_ID('etl.usp_load_orders', 'P') IS NOT NULL DROP PROCEDURE etl.usp_load_orders;
+DROP TABLE IF EXISTS etl.load_log;
+DROP TABLE IF EXISTS dq.rejected_orders;
+DROP TABLE IF EXISTS dbo.fact_orders;
+DROP TABLE IF EXISTS dbo.products;
+DROP TABLE IF EXISTS stg.orders_daily;
+GO
+
+IF SCHEMA_ID('stg') IS NULL EXEC ('CREATE SCHEMA stg');
+IF SCHEMA_ID('dq')  IS NULL EXEC ('CREATE SCHEMA dq');
+IF SCHEMA_ID('etl') IS NULL EXEC ('CREATE SCHEMA etl');
+GO
+
+-- Staging: every column is text, so a bad value never stops the copy.
+-- Checking values is the procedure's job, where we can record WHY a row is bad.
+CREATE TABLE stg.orders_daily (
+    stg_row_id      INT IDENTITY(1,1) NOT NULL CONSTRAINT pk_stg_orders PRIMARY KEY,
+    order_id        NVARCHAR(50)  NULL,
+    order_date      NVARCHAR(50)  NULL,
+    customer_id     NVARCHAR(50)  NULL,
+    city            NVARCHAR(100) NULL,
+    product_id      NVARCHAR(50)  NULL,
+    category        NVARCHAR(50)  NULL,
+    quantity        NVARCHAR(50)  NULL,
+    unit_price_inr  NVARCHAR(50)  NULL,
+    payment_method  NVARCHAR(50)  NULL,
+    status          NVARCHAR(50)  NULL,
+    source_file     NVARCHAR(400) NULL      -- filled by the Copy activity ($$FILEPATH)
+);
+
+CREATE TABLE dbo.products (
+    product_id      NVARCHAR(10)  NOT NULL CONSTRAINT pk_products PRIMARY KEY,
+    category        NVARCHAR(50)  NOT NULL,
+    list_price_inr  INT           NOT NULL
+);
+
+CREATE TABLE dbo.fact_orders (
+    order_id        NVARCHAR(20)  NOT NULL CONSTRAINT pk_fact_orders PRIMARY KEY,
+    order_date      DATE          NOT NULL,
+    customer_id     NVARCHAR(10)  NOT NULL,
+    city            NVARCHAR(100) NOT NULL,
+    product_id      NVARCHAR(10)  NOT NULL CONSTRAINT fk_fact_orders_product REFERENCES dbo.products (product_id),
+    quantity        INT           NOT NULL CONSTRAINT ck_fact_orders_qty CHECK (quantity &gt; 0),
+    unit_price_inr  INT           NOT NULL CONSTRAINT ck_fact_orders_price CHECK (unit_price_inr &gt; 0),
+    payment_method  NVARCHAR(50)  NOT NULL,
+    status          NVARCHAR(20)  NOT NULL CONSTRAINT ck_fact_orders_status CHECK (status IN ('Delivered', 'Returned', 'Cancelled')),
+    sales_inr       AS (quantity * unit_price_inr) PERSISTED,
+    first_loaded_on DATE          NOT NULL,   -- the run that inserted it
+    last_changed_on DATE          NOT NULL    -- the run that last updated it
+);
+CREATE INDEX ix_fact_orders_date ON dbo.fact_orders (order_date);
+
+CREATE TABLE dq.rejected_orders (
+    rejected_id     INT IDENTITY(1,1) NOT NULL CONSTRAINT pk_rejected PRIMARY KEY,
+    run_date        DATE          NOT NULL,
+    reason          NVARCHAR(100) NOT NULL,
+    order_id        NVARCHAR(50)  NULL,
+    order_date      NVARCHAR(50)  NULL,
+    customer_id     NVARCHAR(50)  NULL,
+    product_id      NVARCHAR(50)  NULL,
+    quantity        NVARCHAR(50)  NULL,
+    unit_price_inr  NVARCHAR(50)  NULL,
+    status          NVARCHAR(50)  NULL,
+    source_file     NVARCHAR(400) NULL
+);
+
+CREATE TABLE etl.load_log (
+    log_id          INT IDENTITY(1,1) NOT NULL CONSTRAINT pk_load_log PRIMARY KEY,
+    run_date        DATE          NOT NULL,
+    pipeline_run_id NVARCHAR(100) NULL,
+    rows_staged     INT           NOT NULL,
+    rows_inserted   INT           NOT NULL,
+    rows_updated    INT           NOT NULL,
+    rows_unchanged  INT           NOT NULL,
+    rows_rejected   INT           NOT NULL,
+    started_at      DATETIME2(0)  NOT NULL,
+    finished_at     DATETIME2(0)  NOT NULL
+);
+GO
+
+-- The product list every order must match (the same catalogue as M1)
+INSERT INTO dbo.products (product_id, category, list_price_inr) VALUES
+ ('P001','Kitchen',899), ('P002','Kitchen',749), ('P003','Kitchen',549), ('P004','Kitchen',2199),
+ ('P005','Kitchen',1149), ('P006','Kitchen',399), ('P007','Cleaning',299), ('P008','Cleaning',1299),
+ ('P009','Cleaning',249), ('P010','Cleaning',599), ('P011','Bedroom',1099), ('P012','Bedroom',1499),
+ ('P013','Bedroom',1399), ('P014','Bedroom',999), ('P015','Dining',2499), ('P016','Dining',1299),
+ ('P017','Dining',449), ('P018','Dining',349), ('P019','Decor',1199), ('P020','Decor',699);
+GO<!--/code--></code></pre>
+      <p>The procedure is the heart of the project. Read the comments: it checks, then does everything else inside one transaction.</p>
+      <pre data-file="sql/procedures.sql"><code class="lang-sql"><!--code:minor-01-sales-pipeline/sql/procedures.sql-->-- procedures.sql - the "T" in ELT: check, clean and merge one day's staged orders.
+-- Data Factory's Copy activity loads the raw file into stg.orders_daily (Extract + Load);
+-- its Stored Procedure activity then calls this procedure (Transform), inside the database.
+
+CREATE OR ALTER PROCEDURE etl.usp_load_orders
+    @run_date        DATE,
+    @pipeline_run_id NVARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @started DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @staged INT = (SELECT COUNT(*) FROM stg.orders_daily);
+    DECLARE @actions TABLE (action NVARCHAR(10));
+
+    -- 1. Give every staged row a verdict: the FIRST rule it breaks, or NULL if it is fine.
+    WITH numbered AS (
+        SELECT s.*,
+               ROW_NUMBER() OVER (PARTITION BY s.order_id ORDER BY s.stg_row_id) AS copy_no,
+               TRY_CONVERT(DATE, s.order_date, 23)  AS order_date_d,     -- style 23 = yyyy-mm-dd
+               TRY_CONVERT(INT, s.quantity)         AS quantity_i,
+               TRY_CONVERT(INT, s.unit_price_inr)   AS price_i
+        FROM stg.orders_daily AS s
+    )
+    SELECT n.*,
+           CASE
+               WHEN NULLIF(TRIM(n.order_id), '') IS NULL                 THEN 'missing order_id'
+               WHEN n.copy_no &gt; 1                                        THEN 'duplicate in file'
+               WHEN n.order_date_d IS NULL                               THEN 'bad order_date'
+               WHEN n.order_date_d &gt; @run_date                           THEN 'order_date in the future'
+               WHEN NULLIF(TRIM(n.customer_id), '') IS NULL              THEN 'missing customer_id'
+               WHEN NOT EXISTS (SELECT 1 FROM dbo.products AS p
+                                WHERE p.product_id = n.product_id)       THEN 'unknown product_id'
+               WHEN n.quantity_i IS NULL OR n.quantity_i &lt;= 0            THEN 'bad quantity'
+               WHEN n.price_i IS NULL OR n.price_i &lt;= 0                  THEN 'bad price'
+               WHEN LOWER(TRIM(n.status)) NOT IN ('delivered', 'returned', 'cancelled')
+                                                                         THEN 'unknown status'
+           END AS reason
+    INTO #checked
+    FROM numbered AS n;
+
+    BEGIN TRANSACTION;
+
+        -- 2. Keep the refused rows, with the reason, for someone to look at.
+        --    A re-run of the same day replaces that day's list instead of adding a second copy.
+        DELETE FROM dq.rejected_orders WHERE run_date = @run_date;
+        INSERT INTO dq.rejected_orders (run_date, reason, order_id, order_date, customer_id,
+                                        product_id, quantity, unit_price_inr, status, source_file)
+        SELECT @run_date, reason, order_id, order_date, customer_id,
+               product_id, quantity, unit_price_inr, status, source_file
+        FROM #checked
+        WHERE reason IS NOT NULL;
+
+        -- 3. Upsert the good rows. New order: insert. Known order that changed
+        --    (a return or cancellation arriving later): update. Same as before: nothing.
+        MERGE dbo.fact_orders AS t
+        USING (
+            SELECT TRIM(order_id) AS order_id, order_date_d AS order_date, TRIM(customer_id) AS customer_id,
+                   TRIM(city) AS city, product_id, quantity_i AS quantity, price_i AS unit_price_inr,
+                   TRIM(payment_method) AS payment_method,
+                   UPPER(LEFT(TRIM(status), 1)) + LOWER(SUBSTRING(TRIM(status), 2, 20)) AS status   -- 'RETURNED' -&gt; 'Returned'
+            FROM #checked
+            WHERE reason IS NULL
+        ) AS s
+        ON t.order_id = s.order_id
+        WHEN MATCHED AND (t.status &lt;&gt; s.status OR t.quantity &lt;&gt; s.quantity
+                          OR t.unit_price_inr &lt;&gt; s.unit_price_inr OR t.payment_method &lt;&gt; s.payment_method) THEN
+            UPDATE SET status = s.status, quantity = s.quantity, unit_price_inr = s.unit_price_inr,
+                       payment_method = s.payment_method, last_changed_on = @run_date
+        WHEN NOT MATCHED BY TARGET THEN
+            INSERT (order_id, order_date, customer_id, city, product_id, quantity, unit_price_inr,
+                    payment_method, status, first_loaded_on, last_changed_on)
+            VALUES (s.order_id, s.order_date, s.customer_id, s.city, s.product_id, s.quantity, s.unit_price_inr,
+                    s.payment_method, s.status, @run_date, @run_date)
+        OUTPUT $action INTO @actions;
+
+        -- 4. Write down what happened, so Monitor and reports can trust the numbers.
+        DECLARE @inserted INT = (SELECT COUNT(*) FROM @actions WHERE action = 'INSERT');
+        DECLARE @updated  INT = (SELECT COUNT(*) FROM @actions WHERE action = 'UPDATE');
+        DECLARE @rejected INT = (SELECT COUNT(*) FROM #checked WHERE reason IS NOT NULL);
+
+        INSERT INTO etl.load_log (run_date, pipeline_run_id, rows_staged, rows_inserted, rows_updated,
+                                  rows_unchanged, rows_rejected, started_at, finished_at)
+        VALUES (@run_date, @pipeline_run_id, @staged, @inserted, @updated,
+                @staged - @rejected - @inserted - @updated, @rejected, @started, SYSUTCDATETIME());
+
+    COMMIT TRANSACTION;
+END;
+GO<!--/code--></code></pre>
+      <pre data-file="sql/security.sql"><code class="lang-sql"><!--code:minor-01-sales-pipeline/sql/security.sql-->-- security.sql - let the Data Factory sign in to this database as ITSELF (its managed identity),
+-- with only the rights the pipeline needs. setup_db.py replaces ADF_NAME with your factory's name.
+
+IF DATABASE_PRINCIPAL_ID('ADF_NAME') IS NULL
+    CREATE USER [ADF_NAME] FROM EXTERNAL PROVIDER;   -- the factory's identity in Microsoft Entra ID
+GO
+
+-- The Copy activity: empty the staging table (TRUNCATE needs ALTER) and insert the file into it
+GRANT SELECT, INSERT, ALTER ON SCHEMA::stg TO [ADF_NAME];
+
+-- The Stored Procedure activity: run the load procedure, and nothing else.
+-- It can write to dbo, dq and etl only THROUGH the procedure (ownership chaining, as in M3).
+GRANT EXECUTE ON OBJECT::etl.usp_load_orders TO [ADF_NAME];
+GO<!--/code--></code></pre>
+      <pre data-file="sql/checks.sql"><code class="lang-sql"><!--code:minor-01-sales-pipeline/sql/checks.sql-->-- checks.sql - questions to ask after the pipeline runs. Run them in the portal's Query editor.
+
+-- name: C1 · Every pipeline run, newest first
+SELECT run_date, rows_staged, rows_inserted, rows_updated, rows_unchanged, rows_rejected,
+       DATEDIFF(SECOND, started_at, finished_at) AS seconds, pipeline_run_id
+FROM etl.load_log
+ORDER BY log_id DESC;
+
+-- name: C2 · Why rows were refused
+SELECT run_date, reason, COUNT(*) AS rows_refused
+FROM dq.rejected_orders
+GROUP BY run_date, reason
+ORDER BY run_date, reason;
+
+-- name: C3 · Orders and sales per day in the clean table
+SELECT order_date, COUNT(*) AS orders, SUM(sales_inr) AS sales_inr,
+       SUM(CASE WHEN status = 'Returned'  THEN 1 ELSE 0 END) AS returned,
+       SUM(CASE WHEN status = 'Cancelled' THEN 1 ELSE 0 END) AS cancelled
+FROM dbo.fact_orders
+GROUP BY order_date
+ORDER BY order_date;
+
+-- name: C4 · Late corrections: orders changed by a later run than the one that loaded them
+SELECT order_id, order_date, status, first_loaded_on, last_changed_on
+FROM dbo.fact_orders
+WHERE last_changed_on &gt; first_loaded_on
+ORDER BY last_changed_on, order_id;
+
+-- name: C5 · The grand totals to reconcile with expected.py
+SELECT COUNT(*) AS orders, SUM(sales_inr) AS sales_inr,
+       (SELECT COUNT(*) FROM dq.rejected_orders) AS rejected
+FROM dbo.fact_orders;<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Create the data factory.</strong> Portal → search <b>Data factories</b> → <b>Create</b>:
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tab</th><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Basics</td><td>Resource group · Name</td><td><code>rg-rrdata-&lt;yourname&gt;</code> · <code>adf-rrdata-&lt;yourname&gt;</code></td></tr>
+            <tr><td>Basics</td><td>Region · Version</td><td>The same region as your storage account · <b>V2</b></td></tr>
+            <tr><td>Git configuration</td><td>Configure Git later</td><td><b>Ticked</b>. (Your pipeline JSON goes to GitHub with the project anyway.)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <b>Review + create</b> → <b>Create</b>. Open the factory → <b>Settings</b> → <b>Identity</b> (or <b>Managed identities</b>): the <b>system-assigned</b> identity is <b>On</b>, with an object ID. That's the factory's own account in Microsoft Entra ID.
+    </li>
+
+    <li><strong>Give the factory exactly the rights it needs.</strong>
+      <p><strong>On the lake:</strong> your storage account → <b>Access control (IAM)</b> → <b>Add role assignment</b> → <b>Storage Blob Data Reader</b> → <b>Members</b>: <b>Managed identity</b> → <b>Data factory (V2)</b> → <code>adf-rrdata-&lt;yourname&gt;</code> → <b>Review + assign</b>. Reader, not Contributor: the pipeline never writes to the lake.</p>
+      <p><strong>In the database:</strong> run the three SQL files. <code>setup_db.py</code> puts your factory's name into <code>security.sql</code> for you.</p>
+      <pre data-file="db.py"><code class="lang-py"><!--code:minor-01-sales-pipeline/db.py-->"""
+db.py - connect to the shopnest_dw database in Azure SQL and run SQL scripts.
+
+The same connection code as M3: Microsoft Entra ID tokens instead of
+passwords, and retries while a serverless database wakes up.
+"""
+
+import os
+import re
+import time
+from contextlib import closing
+from pathlib import Path
+
+import mssql_python
+from azure.identity import DefaultAzureCredential
+from dotenv import load_dotenv
+
+load_dotenv()  # copies the values in .env into environment variables
+
+HERE = Path(__file__).parent
+SQL_DIR = HERE / "sql"
+
+
+# ---------------------------------------------------------------------------
+# 1. Settings: read from .env, never hard-coded
+# ---------------------------------------------------------------------------
+def get_settings() -&gt; dict:
+    """Return the server and database names, failing early with a clear message.
+
+    AZURE_SQL_CONNECTION_STRING is an advanced override (for example a local
+    SQL Server or a Docker container). Most learners leave it empty.
+    """
+    override = os.getenv("AZURE_SQL_CONNECTION_STRING", "").strip()
+    if override:
+        return {"connection_string": override, "server": "(custom connection string)", "database": ""}
+
+    server = os.getenv("AZURE_SQL_SERVER", "").strip()
+    database = os.getenv("AZURE_SQL_DATABASE", "").strip()
+    missing = [name for name, value in (("AZURE_SQL_SERVER", server), ("AZURE_SQL_DATABASE", database))
+               if not value]
+    if missing:
+        raise RuntimeError(f"Missing settings: {', '.join(missing)}. "
+                           "Copy .env.example to .env and fill in your values (see the project page).")
+    if not server.endswith(".database.windows.net"):
+        server += ".database.windows.net"  # accept the short name too
+    return {"server": server, "database": database}
+
+
+def connection_string(settings: dict) -&gt; str:
+    """Where the database is, and how to talk to it.
+
+    There is no user name or password in here: identity comes from Microsoft
+    Entra ID through the token provider in connect().
+    """
+    if settings.get("connection_string"):
+        return settings["connection_string"]
+    return (f"Server=tcp:{settings['server']},1433;"
+            f"Database={settings['database']};"
+            "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30")
+
+
+# ---------------------------------------------------------------------------
+# 2. Connect, waiting for a paused database to wake up
+# ---------------------------------------------------------------------------
+_credential = None
+
+
+def _token_provider():
+    """One shared Entra ID credential.
+
+    On your laptop DefaultAzureCredential finds your 'az login'. Deployed in
+    Azure, the same line finds the app's managed identity. No code change.
+    """
+    global _credential
+    if _credential is None:
+        _credential = DefaultAzureCredential(exclude_interactive_browser_credential=True)
+    return _credential
+
+
+WAKING_UP = ("40613", "not currently available", "40501", "service is currently busy")
+
+
+def connect(autocommit: bool = True, attempts: int = 6, wait_seconds: int = 10):
+    """Open a connection. Retries while a serverless database resumes.
+
+    The free-offer database is *serverless*: after an hour or so with no
+    connections it pauses, and you pay nothing for compute. The first
+    connection after that wakes it up, which can take up to a minute and
+    fails with error 40613 in the meantime. Production code retries; so do we.
+    """
+    settings = get_settings()
+    kwargs = {} if settings.get("connection_string") else {"token_provider": _token_provider()}
+    for attempt in range(1, attempts + 1):
+        try:
+            return mssql_python.connect(connection_string(settings), autocommit=autocommit, **kwargs)
+        except mssql_python.Error as exc:
+            if attempt &lt; attempts and any(sign in str(exc) for sign in WAKING_UP):
+                time.sleep(wait_seconds)  # the database is resuming: wait, then try again
+                continue
+            raise
+    raise RuntimeError("unreachable")
+
+
+# ---------------------------------------------------------------------------
+# 3. Running SQL: whole scripts, single queries, procedures
+# ---------------------------------------------------------------------------
+def split_batches(script: str) -&gt; list[str]:
+    """Split a T-SQL script on lines that contain only GO.
+
+    Batches that hold nothing but comments are dropped: there's nothing to run.
+    """
+    batches = re.split(r"^\s*GO\s*;?\s*$", script, flags=re.I | re.M)
+    has_code = lambda b: any(line.strip() and not line.strip().startswith("--") for line in b.splitlines())
+    return [b.strip() for b in batches if has_code(b)]
+
+
+def run_script(conn, name: str) -&gt; int:
+    """Run sql/&lt;name&gt; batch by batch. Returns how many batches ran."""
+    batches = split_batches((SQL_DIR / name).read_text(encoding="utf-8"))
+    with closing(conn.cursor()) as cur:
+        for batch in batches:
+            cur.execute(batch)
+    return len(batches)
+
+
+def _results(cur) -&gt; tuple[list[str], list[tuple]]:
+    """Columns and rows of the last result set that has any (or empty)."""
+    columns, rows = [], []
+    while True:
+        if cur.description:
+            columns = [d[0] for d in cur.description]
+            rows = [tuple(r) for r in cur.fetchall()]
+        if not cur.nextset():
+            return columns, rows
+
+
+def run_query(conn, sql: str, params: tuple = ()) -&gt; tuple[list[str], list[tuple]]:
+    """Run SQL as yourself (the database admin) and return (columns, rows)."""
+    with closing(conn.cursor()) as cur:
+        cur.execute(sql, params)
+        return _results(cur)
+
+
+# ---------------------------------------------------------------------------
+# 4. Turn technical errors into messages a learner can act on
+# ---------------------------------------------------------------------------
+def friendly_error(exc: Exception) -&gt; str:
+    text = str(exc)
+    ip = re.search(r"IP address '([\d.]+)'", text)
+    if "is not allowed to access the server" in text or "40615" in text:
+        where = f" ({ip.group(1)})" if ip else ""
+        return (f"🧱 The server's firewall blocked your laptop's IP address{where}. Portal → your SQL server → "
+                "Networking → Add your client IPv4 address → Save, wait a minute, then try again.")
+    if any(sign in text for sign in WAKING_UP):
+        return "😴 The database is paused and still waking up. Wait a minute and try again."
+    if "DefaultAzureCredential" in text or "CredentialUnavailable" in text or "az login" in text:
+        return "🔑 Couldn't get a sign-in token. Run `az login` in the terminal, then restart the app."
+    if "Login failed" in text or "18456" in text:
+        return ("🔑 Login failed. The account you used in `az login` must be the server's Microsoft Entra admin "
+                "(Portal → SQL server → Microsoft Entra ID). Check `az account show`.")
+    if "Cannot open database" in text or "4060" in text:
+        return "🔍 That database doesn't exist on this server. Check AZURE_SQL_DATABASE in .env."
+    if "No such host" in text or "server was not found" in text or "getaddrinfo" in text:
+        return "🌐 Server not found. Check AZURE_SQL_SERVER in .env, for example sql-rrdata-priya.database.windows.net."
+    if "permission was denied" in text:
+        return f"🛡️ Permission denied, as the role intends: {text.split('[SQL Server]')[-1].strip()}"
+    return f"⚠️ {text.split('[SQL Server]')[-1].strip()}"<!--/code--></code></pre>
+      <pre data-file="setup_db.py"><code class="lang-py"><!--code:minor-01-sales-pipeline/setup_db.py-->"""
+setup_db.py - create the tables, the load procedure and the factory's database user.
+
+Run once, as the server's Entra admin (az login):   python setup_db.py
+Safe to run again, but it EMPTIES the tables (schema.sql recreates them).
+"""
+
+import os
+import re
+from contextlib import closing
+
+import db
+
+ADF_NAME = os.getenv("ADF_NAME", "").strip()
+if not re.fullmatch(r"[A-Za-z0-9-]{3,63}", ADF_NAME):   # it goes into SQL text, so check it strictly
+    raise SystemExit("Set ADF_NAME in .env to your data factory's name, for example adf-rrdata-priya.")
+
+try:
+    with closing(db.connect()) as conn:
+        for script in ("schema.sql", "procedures.sql"):
+            print(f"Running {script}: {db.run_script(conn, script)} batch(es)")
+        security = (db.SQL_DIR / "security.sql").read_text(encoding="utf-8").replace("ADF_NAME", ADF_NAME)
+        with closing(conn.cursor()) as cur:
+            for batch in db.split_batches(security):
+                cur.execute(batch)
+        print(f"Created database user [{ADF_NAME}] for the factory's managed identity.")
+        _, rows = db.run_query(conn, "SELECT COUNT(*) FROM dbo.products")
+        print(f"dbo.products has {rows[0][0]} rows. Ready for the pipeline.")
+except Exception as exc:
+    if "Principal" in str(exc) and "could not be found" in str(exc):
+        raise SystemExit(f"❌ Entra ID has no identity called {ADF_NAME}. Check the factory's name, and that its "
+                         "system-assigned managed identity is on (Data Factory → Managed identities).")
+    raise SystemExit(f"❌ {db.friendly_error(exc)}")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">az login
+python setup_db.py</code></pre>
+      <div class="you-should-see"><code>Running schema.sql: … batch(es)</code>, then procedures, then <code>Created database user [adf-rrdata-&lt;yourname&gt;]…</code> and <code>dbo.products has 20 rows. Ready for the pipeline.</code></div>
+    </li>
+
+    <li><strong>Drop the first day's file in the lake.</strong>
+      <pre data-file="upload.py"><code class="lang-py"><!--code:minor-01-sales-pipeline/upload.py-->"""
+upload.py - drop one day's orders file into the lake, the way ShopNest's shop system would.
+
+Run:  python upload.py 2027-01-01        one day
+      python upload.py all               all seven days
+The file lands at  lake/bronze/shopnest/daily_orders/date=YYYY-MM-DD/orders.csv
+"""
+
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+from azure.identity import DefaultAzureCredential
+from azure.storage.blob import BlobServiceClient, ContentSettings
+from dotenv import load_dotenv
+
+load_dotenv()
+HERE = Path(__file__).parent
+DAILY = HERE / "data" / "daily"
+
+
+def blob_service() -&gt; BlobServiceClient:
+    conn_str = os.getenv("AZURE_STORAGE_CONNECTION_STRING", "").strip()   # only for the Azurite emulator
+    if conn_str:
+        return BlobServiceClient.from_connection_string(conn_str)
+    account = os.getenv("AZURE_STORAGE_ACCOUNT", "").strip()
+    if not account:
+        raise SystemExit("Set AZURE_STORAGE_ACCOUNT in .env (your M4 storage account).")
+    return BlobServiceClient(f"https://{account}.blob.core.windows.net",
+                             credential=DefaultAzureCredential(exclude_interactive_browser_credential=True))
+
+
+def blob_path(day: date) -&gt; str:
+    return f"bronze/shopnest/daily_orders/date={day.isoformat()}/orders.csv"
+
+
+def upload_day(service: BlobServiceClient, day: date) -&gt; str:
+    source = DAILY / f"orders_{day.isoformat()}.csv"
+    if not source.exists():
+        raise SystemExit(f"No file {source.name}. Run 'python make_daily_files.py' first.")
+    service.get_blob_client("lake", blob_path(day)).upload_blob(
+        source.read_bytes(), overwrite=True, content_settings=ContentSettings(content_type="text/csv"))
+    return blob_path(day)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: python upload.py 2027-01-01   (or: python upload.py all)")
+    try:
+        days = (sorted(date.fromisoformat(p.stem.removeprefix("orders_")) for p in DAILY.glob("orders_*.csv"))
+                if sys.argv[1] == "all" else [date.fromisoformat(sys.argv[1])])
+    except ValueError:
+        raise SystemExit(f"'{sys.argv[1]}' is not a date. Use the form 2027-01-01.")
+    service = blob_service()
+    for d in days:
+        print(f"lake/{upload_day(service, d)}")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python upload.py 2027-01-01</code></pre>
+      <div class="you-should-see"><code>lake/bronze/shopnest/daily_orders/date=2027-01-01/orders.csv</code>. In the portal, browse the <code>lake</code> container to see it.</div>
+    </li>
+
+    <li><strong>Create the two linked services.</strong> Open the factory → <b>Launch Studio</b> → <b>Manage</b> (toolbox icon) → <b>Linked services</b> → <b>+ New</b>.
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Type</th><th>Settings</th></tr></thead>
+          <tbody>
+            <tr><td><code>ls_adls_lake</code></td><td><b>Azure Data Lake Storage Gen2</b></td><td>Authentication type <b>System-assigned managed identity</b> · Account selection: <b>From Azure subscription</b> → your storage account</td></tr>
+            <tr><td><code>ls_sql_shopnest</code></td><td><b>Azure SQL Database</b></td><td>Server <code>sql-rrdata-&lt;yourname&gt;</code> · Database <code>shopnest_dw</code> · Authentication type <b>System-assigned managed identity</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      Press <b>Test connection</b> on each before <b>Create</b>. Compare with the JSON (in Studio, hover a linked service and press <b>{}</b> to see its code):
+      <pre data-file="pipeline/linkedService/ls_adls_lake.json"><code><!--code:minor-01-sales-pipeline/pipeline/linkedService/ls_adls_lake.json-->{
+  "name": "ls_adls_lake",
+  "properties": {
+    "description": "The M4 data lake. URL only = sign in with the factory's system-assigned managed identity.",
+    "type": "AzureBlobFS",
+    "typeProperties": {
+      "url": "https://strrdata&lt;yourname&gt;.dfs.core.windows.net/"
+    }
+  }
+}<!--/code--></code></pre>
+      <pre data-file="pipeline/linkedService/ls_sql_shopnest.json"><code><!--code:minor-01-sales-pipeline/pipeline/linkedService/ls_sql_shopnest.json-->{
+  "name": "ls_sql_shopnest",
+  "properties": {
+    "description": "The shopnest_dw database on the M3 server, signed in with the factory's managed identity.",
+    "type": "AzureSqlDatabase",
+    "typeProperties": {
+      "server": "sql-rrdata-&lt;yourname&gt;.database.windows.net",
+      "database": "shopnest_dw",
+      "encrypt": "mandatory",
+      "trustServerCertificate": false,
+      "authenticationType": "SystemAssignedManagedIdentity"
+    }
+  }
+}<!--/code--></code></pre>
+      <div class="you-should-see"><b>Connection successful</b> for both. Notice that neither JSON contains a key or password.</div>
+    </li>
+
+    <li><strong>Create the two datasets.</strong> <b>Author</b> (pencil icon) → <b>+</b> → <b>Dataset</b>.
+      <ul>
+        <li><code>ds_daily_orders_csv</code>: <b>Azure Data Lake Storage Gen2</b> → <b>DelimitedText</b> → linked service <code>ls_adls_lake</code> → <b>First row as header</b> ticked → Import schema <b>None</b> → OK. Then <b>Parameters</b> tab → <b>+ New</b>: <code>run_date</code>, String. Back on <b>Connection</b>: file system <code>lake</code>, directory → <b>Add dynamic content</b> → <code>@concat('bronze/shopnest/daily_orders/date=', dataset().run_date)</code>, file name <code>orders.csv</code>.</li>
+        <li><code>ds_stg_orders</code>: <b>Azure SQL Database</b> → linked service <code>ls_sql_shopnest</code> → table <code>stg.orders_daily</code> → Import schema <b>None</b>.</li>
+      </ul>
+      <pre data-file="pipeline/dataset/ds_daily_orders_csv.json"><code><!--code:minor-01-sales-pipeline/pipeline/dataset/ds_daily_orders_csv.json-->{
+  "name": "ds_daily_orders_csv",
+  "properties": {
+    "description": "One day's orders file in the lake. The folder depends on the run_date parameter.",
+    "linkedServiceName": { "referenceName": "ls_adls_lake", "type": "LinkedServiceReference" },
+    "parameters": { "run_date": { "type": "string" } },
+    "type": "DelimitedText",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobFSLocation",
+        "fileSystem": "lake",
+        "folderPath": { "value": "@concat('bronze/shopnest/daily_orders/date=', dataset().run_date)", "type": "Expression" },
+        "fileName": "orders.csv"
+      },
+      "columnDelimiter": ",",
+      "escapeChar": "\\",
+      "quoteChar": "\"",
+      "firstRowAsHeader": true,
+      "encodingName": "UTF-8"
+    },
+    "schema": []
+  }
+}<!--/code--></code></pre>
+      <pre data-file="pipeline/dataset/ds_stg_orders.json"><code><!--code:minor-01-sales-pipeline/pipeline/dataset/ds_stg_orders.json-->{
+  "name": "ds_stg_orders",
+  "properties": {
+    "description": "The staging table. Every column is text, so the copy never fails on a bad value.",
+    "linkedServiceName": { "referenceName": "ls_sql_shopnest", "type": "LinkedServiceReference" },
+    "type": "AzureSqlTable",
+    "typeProperties": { "schema": "stg", "table": "orders_daily" },
+    "schema": []
+  }
+}<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Build the pipeline.</strong> <b>+</b> → <b>Pipeline</b> → name <code>pl_daily_orders</code>. Click the empty canvas → <b>Parameters</b> → <code>run_date</code>, String, default <code>2027-01-01</code>. Then drag in the activities:
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Activity (General → name)</th><th>Settings</th></tr></thead>
+          <tbody>
+            <tr><td><b>Get Metadata</b> → <code>Check file arrived</code></td><td>Dataset <code>ds_daily_orders_csv</code>, run_date = <code>@pipeline().parameters.run_date</code> · Field list: <b>Exists</b></td></tr>
+            <tr><td><b>If Condition</b> → <code>If file arrived</code></td><td>Connect the green <b>On success</b> arrow from Get Metadata · Expression <code>@activity('Check file arrived').output.exists</code></td></tr>
+            <tr><td>Inside <b>True</b>: <b>Copy data</b> → <code>Copy to staging</code></td><td>Source: <code>ds_daily_orders_csv</code> (same run_date) · <b>Additional columns</b> → <b>+ New</b>: name <code>source_file</code>, value <b>$$FILEPATH</b> · Sink: <code>ds_stg_orders</code>, Pre-copy script <code>TRUNCATE TABLE stg.orders_daily</code> · Settings: retry 2</td></tr>
+            <tr><td>Inside <b>True</b>: <b>Stored procedure</b> → <code>Merge into fact</code></td><td>On success after the Copy · Linked service <code>ls_sql_shopnest</code> · Procedure <code>[etl].[usp_load_orders]</code> → <b>Import</b> parameters · run_date = <code>@pipeline().parameters.run_date</code>, pipeline_run_id = <code>@pipeline().RunId</code></td></tr>
+            <tr><td>Inside <b>False</b>: <b>Fail</b> → <code>Fail: no file</code></td><td>Message <code>@concat('No orders file for ', pipeline().parameters.run_date)</code> · Error code <code>404</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      Or open the pipeline's code view (<b>{}</b> at the top right of the canvas), paste the JSON below over what's there, and press <b>OK</b>. Then press <b>Validate</b>.
+      <pre data-file="pipeline/pipeline/pl_daily_orders.json"><code><!--code:minor-01-sales-pipeline/pipeline/pipeline/pl_daily_orders.json-->{
+  "name": "pl_daily_orders",
+  "properties": {
+    "description": "ShopNest daily orders: check the file arrived, copy it to staging (EL), merge it into the fact table (T).",
+    "parameters": {
+      "run_date": { "type": "string", "defaultValue": "2027-01-01" }
+    },
+    "activities": [
+      {
+        "name": "Check file arrived",
+        "type": "GetMetadata",
+        "typeProperties": {
+          "dataset": {
+            "referenceName": "ds_daily_orders_csv", "type": "DatasetReference",
+            "parameters": { "run_date": { "value": "@pipeline().parameters.run_date", "type": "Expression" } }
+          },
+          "fieldList": [ "exists" ],
+          "storeSettings": { "type": "AzureBlobFSReadSettings", "recursive": false },
+          "formatSettings": { "type": "DelimitedTextReadSettings" }
+        }
+      },
+      {
+        "name": "If file arrived",
+        "type": "IfCondition",
+        "dependsOn": [ { "activity": "Check file arrived", "dependencyConditions": [ "Succeeded" ] } ],
+        "typeProperties": {
+          "expression": { "value": "@activity('Check file arrived').output.exists", "type": "Expression" },
+          "ifTrueActivities": [
+            {
+              "name": "Copy to staging",
+              "type": "Copy",
+              "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 60 },
+              "inputs": [ {
+                "referenceName": "ds_daily_orders_csv", "type": "DatasetReference",
+                "parameters": { "run_date": { "value": "@pipeline().parameters.run_date", "type": "Expression" } }
+              } ],
+              "outputs": [ { "referenceName": "ds_stg_orders", "type": "DatasetReference" } ],
+              "typeProperties": {
+                "source": {
+                  "type": "DelimitedTextSource",
+                  "storeSettings": { "type": "AzureBlobFSReadSettings", "recursive": false },
+                  "formatSettings": { "type": "DelimitedTextReadSettings" },
+                  "additionalColumns": [ { "name": "source_file", "value": "$$FILEPATH" } ]
+                },
+                "sink": {
+                  "type": "AzureSqlSink",
+                  "preCopyScript": "TRUNCATE TABLE stg.orders_daily",
+                  "writeBehavior": "insert"
+                }
+              }
+            },
+            {
+              "name": "Merge into fact",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [ { "activity": "Copy to staging", "dependencyConditions": [ "Succeeded" ] } ],
+              "linkedServiceName": { "referenceName": "ls_sql_shopnest", "type": "LinkedServiceReference" },
+              "typeProperties": {
+                "storedProcedureName": "[etl].[usp_load_orders]",
+                "storedProcedureParameters": {
+                  "run_date": { "value": { "value": "@pipeline().parameters.run_date", "type": "Expression" }, "type": "String" },
+                  "pipeline_run_id": { "value": { "value": "@pipeline().RunId", "type": "Expression" }, "type": "String" }
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": [
+            {
+              "name": "Fail: no file",
+              "type": "Fail",
+              "typeProperties": {
+                "message": { "value": "@concat('No orders file for ', pipeline().parameters.run_date)", "type": "Expression" },
+                "errorCode": "404"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}<!--/code--></code></pre>
+      <div class="you-should-see"><b>Your pipeline has been validated. No errors were found.</b> Then press <b>Publish all</b> → <b>Publish</b>. Until you publish, your work exists only in your browser session.</div>
+    </li>
+
+    <li><strong>Run day 1 and check it.</strong> <b>Add trigger</b> → <b>Trigger now</b> → run_date <code>2027-01-01</code> → <b>OK</b>. Open <b>Monitor</b> → <b>Pipeline runs</b> and watch it go green (about a minute). Click the run name to see each activity: the Copy's output shows <b>Rows read 212 / Rows written 212</b>.
+      <pre data-file="check_load.py"><code class="lang-py"><!--code:minor-01-sales-pipeline/check_load.py-->"""
+check_load.py - did the pipeline do what it should? Compare Azure SQL with expected.py.
+
+Run after the pipeline has loaded some days:   python check_load.py
+"""
+
+from contextlib import closing
+from datetime import date
+
+import db
+import expected
+
+try:
+    with closing(db.connect()) as conn:
+        _, log = db.run_query(conn, "SELECT run_date, rows_staged, rows_inserted, rows_updated, rows_unchanged, "
+                                    "rows_rejected FROM etl.load_log ORDER BY log_id")
+        _, totals = db.run_query(conn, "SELECT COUNT(*), COALESCE(SUM(sales_inr), 0) FROM dbo.fact_orders")
+except Exception as exc:
+    raise SystemExit(f"❌ {db.friendly_error(exc)}")
+
+if not log:
+    raise SystemExit("etl.load_log is empty: the pipeline hasn't run yet (or setup_db.py was run again after it).")
+
+# Replay the expected results for exactly the runs Azure made, in the same order
+fact, all_ok = {}, True
+print(f"{'run_date':&lt;12}{'staged':&gt;7}{'inserted':&gt;9}{'updated':&gt;8}{'unchanged':&gt;10}{'rejected':&gt;9}")
+for run_date, *got in log:
+    d = run_date if isinstance(run_date, date) else date.fromisoformat(str(run_date))
+    want = expected.load_day(fact, d)
+    want = [want["staged"], want["inserted"], want["updated"], want["unchanged"], want["rejected"]]
+    ok = list(got) == want
+    all_ok &amp;= ok
+    print(f"{d.isoformat():&lt;12}" + "".join(f"{v:&gt;{w}}" for v, w in zip(got, (7, 9, 8, 10, 9)))
+          + ("   ✓" if ok else f"   ✗ expected {want}"))
+
+t = expected.totals(fact)
+orders, sales = totals[0]
+ok = (orders, sales) == (t["orders"], t["sales_inr"])
+all_ok &amp;= ok
+print(f"\nfact_orders: {orders:,} orders · ₹{sales:,}" + ("   ✓" if ok else f"   ✗ expected {t['orders']:,} · ₹{t['sales_inr']:,}"))
+print("\nEverything matches. ✅" if all_ok else "\nSomething differs. Check the pipeline run in Monitor. ❌")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python check_load.py</code></pre>
+      <div class="you-should-see"><code>2027-01-01   212   211   0   0   1   ✓</code> and <code>fact_orders: 211 orders …   ✓</code>. All 212 rows were copied; the procedure refused 1 (a duplicate in the file).</div>
+    </li>
+
+    <li><strong>Make it fail on purpose.</strong> <b>Trigger now</b> with run_date <code>2027-01-02</code>, before you upload that day.
+      <div class="you-should-see">a red run: <b>Fail: no file</b> with <code>No orders file for 2027-01-02</code>, error code 404. Nothing was copied, and <code>etl.load_log</code> has no new row. That's the late-file alarm Kabir asked for.</div>
+    </li>
+
+    <li><strong>Load the rest of the week, then re-run the last day.</strong>
+      <pre data-shell="Terminal"><code class="lang-sh">python upload.py all</code></pre>
+      Then <b>Trigger now</b> once for each date from <code>2027-01-02</code> to <code>2027-01-07</code>, in order, waiting for each run to finish. Then <b>Trigger now</b> with <code>2027-01-07</code> a second time.
+      <pre data-shell="Terminal"><code class="lang-sh">python check_load.py</code></pre>
+      <div class="you-should-see">eight ✓ rows, the same as <code>expected.py</code>, ending with <b>1,276 orders · ₹2,112,462 ✓</b> and <b>Everything matches. ✅</b> If a row has ✗, the message shows what was expected; the troubleshooting section below lists the usual causes.</div>
+      <div class="callout tip"><span class="title">Order matters</span>Day 5 corrects day 4's orders and day 7 corrects day 5's. If you load day 7 before day 5, the six cancellations arrive before the orders they cancel, so they're <em>inserted</em>; then day 5 "updates" them back to their old status. MERGE keeps whatever was loaded <em>last</em>, not what happened last, so six cancelled orders would be counted as sales. Real pipelines guard against this with a change timestamp from the source ("only update if newer"), a good thing to add once this works.</div>
+    </li>
+
+    <li><strong>Ask the database what happened.</strong> Portal → <code>shopnest_dw</code> → <b>Query editor</b> → sign in with Entra → run the queries in <code>checks.sql</code> one at a time.
+      <div class="you-should-see"><b>C2</b>: 15 refused rows over seven days with their reasons (2 bad quantity, 3 unknown product, 2 missing customer, 2 unknown status…). <b>C4</b>: 14 late corrections (8 returns from day 5, 6 cancellations from day 7). <b>C5</b>: 1,276 orders, ₹2,112,462, 15 rejected. The re-run of day 7 replaced that day's refused row instead of adding a second copy.</div>
+    </li>
+
+    <li><strong>Schedule it.</strong> In the pipeline: <b>Add trigger</b> → <b>New/Edit</b> → <b>+ New</b>:
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Name · Type</td><td><code>tr_daily_0630</code> · <b>Schedule</b></td></tr>
+            <tr><td>Time zone</td><td><b>(UTC+05:30) Chennai, Kolkata, Mumbai, New Delhi</b></td></tr>
+            <tr><td>Recurrence</td><td>Every <b>1 Day</b>, Execute at these times: hours <b>6</b>, minutes <b>30</b></td></tr>
+            <tr><td>Start trigger on creation</td><td><b>Off</b> (see the note below)</td></tr>
+            <tr><td>Parameter <code>run_date</code></td><td><code>@formatDateTime(addDays(trigger().scheduledTime, -1), 'yyyy-MM-dd')</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <pre data-file="pipeline/trigger/tr_daily_0630.json"><code><!--code:minor-01-sales-pipeline/pipeline/trigger/tr_daily_0630.json-->{
+  "name": "tr_daily_0630",
+  "properties": {
+    "description": "Every morning at 06:30 India time, load YESTERDAY's file.",
+    "type": "ScheduleTrigger",
+    "runtimeState": "Stopped",
+    "typeProperties": {
+      "recurrence": {
+        "frequency": "Day",
+        "interval": 1,
+        "startTime": "2027-01-02T06:30:00",
+        "timeZone": "India Standard Time"
+      }
+    },
+    "pipelines": [
+      {
+        "pipelineReference": { "referenceName": "pl_daily_orders", "type": "PipelineReference" },
+        "parameters": { "run_date": "@formatDateTime(addDays(trigger().scheduledTime, -1), 'yyyy-MM-dd')" }
+      }
+    ]
+  }
+}<!--/code--></code></pre>
+      <b>Publish all</b>. The trigger appears under <b>Manage</b> → <b>Triggers</b> as <b>Stopped</b>.
+      <div class="callout warn"><span class="title">Why we don't start it</span>A started trigger runs every day until you stop it, and there are no files for real dates in this exercise, so every run would fail with "no file", which also costs a little each time. At work you'd start it here. Here you've built and published it; that's the skill. If you start it to watch one run, <b>stop it</b> the same day: <b>Manage</b> → <b>Triggers</b> → <b>Stop</b>, then <b>Publish all</b>.</div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">CASE
+  WHEN NULLIF(TRIM(n.order_id), '') IS NULL THEN 'missing order_id'
+  WHEN n.copy_no &gt; 1 THEN 'duplicate in file'
+  WHEN n.order_date_d IS NULL THEN 'bad order_date'   -- TRY_CONVERT(DATE, …, 23)
+  …</code></pre>
+      <div class="why"><p><strong>First broken rule wins.</strong> Each row gets exactly one reason, checked in a fixed order, so the same file always gives the same rejects. <code>TRY_CONVERT</code> returns NULL instead of an error for "2027-13-03", which is what turns a crash into a reason.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">MERGE dbo.fact_orders AS t
+USING (…good rows…) AS s ON t.order_id = s.order_id
+WHEN MATCHED AND (t.status &lt;&gt; s.status OR …) THEN UPDATE …
+WHEN NOT MATCHED BY TARGET THEN INSERT …
+OUTPUT $action INTO @actions;</code></pre>
+      <div class="why"><p><strong>Upsert in one statement.</strong> New orders are inserted, known orders that <em>changed</em> are updated, and known orders that didn't change are left alone, which is why a re-run counts them as "unchanged" and touches nothing. <code>OUTPUT $action</code> says which happened to each row, so the log can count them.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">DELETE FROM dq.rejected_orders WHERE run_date = @run_date;</code></pre>
+      <div class="why"><p><strong>Idempotent rejects too.</strong> A re-run replaces that day's list instead of adding a second copy. Every table the procedure writes to ends up the same however many times a day is loaded; only the run log grows, because it's a history of runs.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>"additionalColumns": [ { "name": "source_file", "value": "$$FILEPATH" } ]</code></pre>
+      <div class="why"><p><strong>Lineage for free.</strong> Every staged and refused row remembers which file it came from. When Kabir asks "where did this bad row come from?", the answer is in the table.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code>@formatDateTime(addDays(trigger().scheduledTime, -1), 'yyyy-MM-dd')</code></pre>
+      <div class="why"><p><strong>Scheduled time, not current time.</strong> If the 06:30 run is delayed or re-run tomorrow, <code>scheduledTime</code> still says the day it was <em>meant</em> for, so it still loads the right file. <code>utcNow()</code> would load the wrong day.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">GRANT SELECT, INSERT, ALTER ON SCHEMA::stg TO [adf-…];
+GRANT EXECUTE ON OBJECT::etl.usp_load_orders TO [adf-…];</code></pre>
+      <div class="why"><p><strong>Least privilege, again.</strong> The factory can fill staging and run one procedure. It can't read customers' orders directly or drop a table. The procedure still writes to <code>dbo</code>, <code>dq</code> and <code>etl</code> through ownership chaining, as in M3.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · N1 Daily Sales Pipeline <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me build a beginner-friendly Azure Data Factory batch pipeline. Explain each step.
+
+CONTEXT
+- ADLS Gen2 account (container "lake"); daily files land at
+  bronze/shopnest/daily_orders/date=YYYY-MM-DD/orders.csv with columns
+  order_id, order_date, customer_id, city, product_id, category, quantity, unit_price_inr, payment_method, status.
+- Azure SQL Database shopnest_dw on my server; I am the Entra admin. Factory: adf-rrdata-&lt;me&gt;.
+
+FILES TO CREATE
+- make_daily_files.py: 7 days of CSVs (seeded) with planted problems: duplicates, unknown products, bad dates,
+  future dates, missing customers, zero quantity, negative price, unknown status, and later days that re-send
+  earlier orders as Returned or Cancelled.
+- expected.py: the same rules in plain Python, printing staged/inserted/updated/unchanged/rejected per run.
+- sql/schema.sql: schemas stg, dq, etl; stg.orders_daily (all NVARCHAR + source_file), dbo.products,
+  dbo.fact_orders (computed sales_inr, first_loaded_on, last_changed_on), dq.rejected_orders, etl.load_log.
+- sql/procedures.sql: etl.usp_load_orders(@run_date, @pipeline_run_id): first broken rule per row
+  (TRY_CONVERT style 23), then in ONE transaction: replace that day's rejects, MERGE with OUTPUT $action, log counts.
+- sql/security.sql: CREATE USER [factory] FROM EXTERNAL PROVIDER; least-privilege grants.
+- pipeline/ JSON: managed-identity linked services, a parameterised CSV dataset, pl_daily_orders
+  (Get Metadata exists → If → Copy with $$FILEPATH + TRUNCATE pre-copy → Stored Procedure; else Fail),
+  and a stopped schedule trigger at 06:30 India Standard Time passing yesterday's date.
+- upload.py, setup_db.py, check_load.py (compare etl.load_log with expected.py).
+
+RULES
+- No keys, passwords or connection strings for Azure. Managed identity for the factory, az login for me.
+- Re-running a day must change nothing except adding a log row.
+
+DEFINITION OF DONE
+1. python expected.py ends with 1,276 orders after 7 days, and a re-run of day 7 shows 0 inserted, 0 updated.
+2. After running the pipeline for each day, python check_load.py prints "Everything matches."</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it type the staging columns (one bad date would then fail the whole Copy)? Did it put a SQL password in the linked service? Is the MERGE's update condition there, or does every re-run "update" every row? Does the trigger use <code>utcNow()</code> instead of the scheduled time?</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python expected.py</code></td><td>8 runs; 1,276 orders · ₹2,112,462 · 9 returned · 6 cancelled</td></tr>
+        <tr><td>Day 1 in Monitor</td><td>Green; Copy: 212 rows read, 212 written</td></tr>
+        <tr><td>Day 2 before uploading it</td><td>Red: <code>No orders file for 2027-01-02</code></td></tr>
+        <tr><td>Day 5</td><td>151 inserted, <b>8 updated</b> (day 4's orders returned), 1 rejected</td></tr>
+        <tr><td>Day 7, second run</td><td>0 inserted, 0 updated, 165 unchanged, 1 rejected</td></tr>
+        <tr><td><code>python check_load.py</code></td><td>Eight ✓ and "Everything matches. ✅"</td></tr>
+        <tr><td><code>checks.sql</code> C4</td><td>14 late corrections</td></tr>
+        <tr><td><code>checks.sql</code> C5</td><td>1,276 orders, ₹2,112,462, 15 rejected</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary>Test connection to SQL fails: <code>Cannot open server … requested by the login. Client with IP address … is not allowed</code></summary><p>Tick <b>Allow Azure services and resources to access this server</b> (step 3) and save. It can take a minute to apply.</p></details>
+  <details class="fix"><summary><code>Login failed for user '&lt;token-identified principal&gt;'</code></summary><p>The factory has no user in the database. Run <code>python setup_db.py</code> again and check that <code>ADF_NAME</code> in <code>.env</code> is exactly the factory's name.</p></details>
+  <details class="fix"><summary>setup_db.py: <code>Principal '…' could not be found</code></summary><p>The name in <code>ADF_NAME</code> doesn't match an identity in Entra ID. Check the spelling, and that the factory's system-assigned identity is On (step 5).</p></details>
+  <details class="fix"><summary>Test connection to the lake fails, or Get Metadata says <code>This request is not authorized</code></summary><p>The factory is missing <b>Storage Blob Data Reader</b> on the storage account (step 6), or the assignment is less than five minutes old.</p></details>
+  <details class="fix"><summary>The Copy fails: <code>The SELECT permission was denied</code> or <code>Cannot find the object "stg.orders_daily"</code></summary><p><code>security.sql</code> didn't run, or ran before <code>schema.sql</code>. Run <code>python setup_db.py</code> again (it empties the tables), then reload the days in order.</p></details>
+  <details class="fix"><summary>The Copy puts every column into one, or the first row is a header in the table</summary><p>In <code>ds_daily_orders_csv</code>, the column delimiter must be a comma and <b>First row as header</b> must be ticked.</p></details>
+  <details class="fix"><summary><code>check_load.py</code> shows ✗ on day 5 or 7</summary><p>The days were loaded out of order, or a day twice. Run <code>python setup_db.py</code> to reset, then load 1 to 7 in order and re-run 7.</p></details>
+  <details class="fix"><summary><code>The database … is not currently available</code></summary><p>The serverless database is waking up from auto-pause. The Copy's retry usually covers it; otherwise re-run the day (it's idempotent).</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>In Data Factory, what's the difference between a linked service and a dataset?</summary><p>A <strong>linked service</strong> says how to connect to a store (address, authentication). A <strong>dataset</strong> names the data inside it (a file, a folder, a table) and its format.</p></details>
+  <details class="check"><summary>Is this pipeline ETL or ELT, and why?</summary><p><strong>ELT</strong>: the file is loaded as it is into staging, then transformed by the target database's own engine (the stored procedure).</p></details>
+  <details class="check"><summary>Which Data Factory component runs the activities?</summary><p>The <strong>integration runtime</strong>. The Azure-hosted one is used for cloud sources; a self-hosted one reaches data inside a private network.</p></details>
+  <details class="check"><summary>What does "idempotent" mean for a pipeline?</summary><p>Running it again with the same input leaves the data exactly the same. It makes re-runs and recovery safe.</p></details>
+  <details class="check"><summary>Why do staging tables often use text columns?</summary><p>So that every row loads, even bad ones. Type checks happen afterwards, where a bad row can be refused with a reason instead of failing the whole load.</p></details>
+  <details class="check"><summary>Is a daily file load batch or stream processing?</summary><p><strong>Batch</strong>: data is collected over a period and processed together on a schedule. N3 does stream processing.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li>Make sure the trigger is <b>Stopped</b> (<b>Manage</b> → <b>Triggers</b>). A stopped factory with no runs costs nothing.</li>
+    <li><strong>Keep the factory and <code>shopnest_dw</code></strong> if you're continuing: P1 builds on both. The database pauses itself on the free offer.</li>
+    <li>If you're stopping here: delete the factory, and the <code>shopnest_dw</code> database. The daily files in the lake are a few KB; delete <code>bronze/shopnest/daily_orders/</code> if you like.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/minor-01-sales-pipeline/</code>, with "What I learned" in your own words.</li>
+    <li><strong>Export your real pipeline.</strong> In Studio, open each object's code view (<b>{}</b>) and paste it into the matching file in <code>pipeline/</code>, so GitHub shows what you actually built.</li>
+    <li><strong>Screenshot</strong> the pipeline canvas or a green run in Monitor as <code>docs/screenshot.png</code>.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>shopnest-sales-pipeline</code>. Check <code>.env</code> and <code>data/</code> aren't committed.</li>
+    <li><strong>Topics</strong>: <code>azure-data-factory</code> <code>etl</code> <code>azure-sql</code> <code>data-engineering</code> <code>data-quality</code> <code>dp-900</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Built a scheduled Azure Data Factory pipeline that loads an e-commerce company's daily order files from ADLS Gen2 into Azure SQL: file-arrival checks, staging, nine validation rules with rejected rows kept for review, and an idempotent MERGE that applies late returns and cancellations. Every run is logged and reconciled against an independent Python answer sheet, with managed-identity access and no stored secrets.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>"The copy was the easy part. The real work was deciding what happens when the file is late, when a row says the order was placed in month 13, and when someone runs yesterday's load twice. This week I built ShopNest's daily sales pipeline in Azure Data Factory: 7 days of messy files, 15 rows refused with reasons, 14 late corrections merged, and a re-run that changes nothing. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #Azure #DataEngineering #DP900"</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>A new rule</h4><p>Refuse orders whose city is empty. Add it to the procedure <em>and</em> to <code>expected.py</code>, then reload the week.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Alert on failure</h4><p>In Monitor → <b>Alerts &amp; metrics</b>, create an alert that emails you when a pipeline run fails.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Event trigger</h4><p>Replace the schedule with a <b>storage event trigger</b> that runs when an <code>orders.csv</code> lands, using <code>@triggerBody().folderPath</code> to work out the date.</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Backfill</h4><p>Add a pipeline with a <b>ForEach</b> over a list of dates that calls <code>pl_daily_orders</code> with <b>Execute Pipeline</b>, one day at a time (Sequential ticked: order matters).</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Git and CI/CD</h4><p>Connect the factory to a GitHub repository, and publish to a second "prod" factory with an ARM template.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Fabric Data Factory</h4><p>Rebuild the same pipeline in a Fabric workspace (N2) and compare: same activities, different home.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong><a href="minor-02-student-lakehouse.html">N2 · Student Lakehouse (Fabric)</a></strong>: a database is great for tidy daily loads. For months of mixed files, CSV and nested JSON, you need a lakehouse. BrightPath's attendance and assessments go into Microsoft Fabric, through bronze, silver and gold.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

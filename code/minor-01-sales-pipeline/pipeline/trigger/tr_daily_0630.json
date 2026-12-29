@@ -1,0 +1,22 @@
+{
+  "name": "tr_daily_0630",
+  "properties": {
+    "description": "Every morning at 06:30 India time, load YESTERDAY's file.",
+    "type": "ScheduleTrigger",
+    "runtimeState": "Stopped",
+    "typeProperties": {
+      "recurrence": {
+        "frequency": "Day",
+        "interval": 1,
+        "startTime": "2027-01-02T06:30:00",
+        "timeZone": "India Standard Time"
+      }
+    },
+    "pipelines": [
+      {
+        "pipelineReference": { "referenceName": "pl_daily_orders", "type": "PipelineReference" },
+        "parameters": { "run_date": "@formatDateTime(addDays(trigger().scheduledTime, -1), 'yyyy-MM-dd')" }
+      }
+    ]
+  }
+}

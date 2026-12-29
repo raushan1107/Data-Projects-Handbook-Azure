@@ -1,0 +1,38 @@
+// queries.kql - the live half of the Success Hub. Run in the KQL database hub_eventhouse,
+// one block at a time.
+
+// ---- Q0 · Create the table once, BEFORE loading history or connecting the eventstream
+.create table attendance (event_time: datetime, session_id: string, batch_code: string,
+                          student_id: string, minutes_late: int, device: string)
+
+// ---- Q1 · Is it arriving? The newest taps
+attendance
+| top 20 by event_time desc
+
+// ---- Q2 · Today's lesson: how many are in, per batch (a tile)
+attendance
+| where session_id endswith "-0315"
+| summarize arrived = dcount(student_id), late = dcountif(student_id, minutes_late > 0) by batch_code
+| extend expected = 30, still_missing = 30 - arrived
+| order by batch_code asc
+
+// ---- Q3 · Arrivals over time (a tile, line chart)
+attendance
+| where session_id endswith "-0315"
+| summarize first_tap = min(event_time) by student_id, batch_code
+| summarize arrivals = count() by batch_code, bin(first_tap, 30s)
+| order by first_tap asc
+| render timechart
+
+// ---- Q4 · WHO is missing? Needs the student list, through a OneLake shortcut named "students" (a tile, table)
+external_table('students')
+| project student_id, full_name, batch_code, mentor_id
+| join kind=leftanti (attendance | where session_id endswith "-0315" | distinct student_id) on student_id
+| order by mentor_id asc, student_id asc
+
+// ---- Q5 · Attendance per lesson, all term
+attendance
+| where student_id startswith "B"
+| summarize present = dcount(student_id) by session_id, batch_code
+| extend attendance_pct = round(100.0 * present / 30, 1)
+| order by session_id asc

@@ -1,0 +1,80 @@
+{
+  "name": "pl_daily_orders",
+  "properties": {
+    "description": "ShopNest daily orders: check the file arrived, copy it to staging (EL), merge it into the fact table (T).",
+    "parameters": {
+      "run_date": { "type": "string", "defaultValue": "2027-01-01" }
+    },
+    "activities": [
+      {
+        "name": "Check file arrived",
+        "type": "GetMetadata",
+        "typeProperties": {
+          "dataset": {
+            "referenceName": "ds_daily_orders_csv", "type": "DatasetReference",
+            "parameters": { "run_date": { "value": "@pipeline().parameters.run_date", "type": "Expression" } }
+          },
+          "fieldList": [ "exists" ],
+          "storeSettings": { "type": "AzureBlobFSReadSettings", "recursive": false },
+          "formatSettings": { "type": "DelimitedTextReadSettings" }
+        }
+      },
+      {
+        "name": "If file arrived",
+        "type": "IfCondition",
+        "dependsOn": [ { "activity": "Check file arrived", "dependencyConditions": [ "Succeeded" ] } ],
+        "typeProperties": {
+          "expression": { "value": "@activity('Check file arrived').output.exists", "type": "Expression" },
+          "ifTrueActivities": [
+            {
+              "name": "Copy to staging",
+              "type": "Copy",
+              "policy": { "timeout": "0.00:30:00", "retry": 2, "retryIntervalInSeconds": 60 },
+              "inputs": [ {
+                "referenceName": "ds_daily_orders_csv", "type": "DatasetReference",
+                "parameters": { "run_date": { "value": "@pipeline().parameters.run_date", "type": "Expression" } }
+              } ],
+              "outputs": [ { "referenceName": "ds_stg_orders", "type": "DatasetReference" } ],
+              "typeProperties": {
+                "source": {
+                  "type": "DelimitedTextSource",
+                  "storeSettings": { "type": "AzureBlobFSReadSettings", "recursive": false },
+                  "formatSettings": { "type": "DelimitedTextReadSettings" },
+                  "additionalColumns": [ { "name": "source_file", "value": "$$FILEPATH" } ]
+                },
+                "sink": {
+                  "type": "AzureSqlSink",
+                  "preCopyScript": "TRUNCATE TABLE stg.orders_daily",
+                  "writeBehavior": "insert"
+                }
+              }
+            },
+            {
+              "name": "Merge into fact",
+              "type": "SqlServerStoredProcedure",
+              "dependsOn": [ { "activity": "Copy to staging", "dependencyConditions": [ "Succeeded" ] } ],
+              "linkedServiceName": { "referenceName": "ls_sql_shopnest", "type": "LinkedServiceReference" },
+              "typeProperties": {
+                "storedProcedureName": "[etl].[usp_load_orders]",
+                "storedProcedureParameters": {
+                  "run_date": { "value": { "value": "@pipeline().parameters.run_date", "type": "Expression" }, "type": "String" },
+                  "pipeline_run_id": { "value": { "value": "@pipeline().RunId", "type": "Expression" }, "type": "String" }
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": [
+            {
+              "name": "Fail: no file",
+              "type": "Fail",
+              "typeProperties": {
+                "message": { "value": "@concat('No orders file for ', pipeline().parameters.run_date)", "type": "Expression" },
+                "errorCode": "404"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

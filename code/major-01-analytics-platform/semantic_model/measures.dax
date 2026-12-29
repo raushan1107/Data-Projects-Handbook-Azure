@@ -1,0 +1,34 @@
+// measures.dax - the measures of the sm_shopnest semantic model.
+// In web modelling: select the table fact_sales > New measure, paste ONE measure, press Enter.
+// expected.py prints the numbers these should show.
+
+Net Sales =
+SUM ( fact_sales[net_inr] )
+
+Gross Sales =
+SUM ( fact_sales[gross_inr] )
+
+Refunds =
+SUM ( fact_sales[refund_inr] )
+
+Orders =
+COUNTROWS ( fact_sales )
+
+Delivered Orders =
+CALCULATE ( [Orders], fact_sales[status] = "Delivered" )
+
+Return Rate =
+DIVIDE ( CALCULATE ( [Orders], fact_sales[is_returned] = TRUE () ), [Delivered Orders] )
+
+Target =
+SUM ( fact_target[target_inr] )
+
+% of Target =
+DIVIDE ( [Net Sales], [Target] )
+
+// Needs dim_date marked as the date table (column: date)
+Net Sales Last Month =
+CALCULATE ( [Net Sales], DATEADD ( dim_date[date], -1, MONTH ) )
+
+Net Sales MoM % =
+DIVIDE ( [Net Sales] - [Net Sales Last Month], [Net Sales Last Month] )

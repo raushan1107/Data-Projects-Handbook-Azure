@@ -29,8 +29,8 @@ Every project solves a problem for one of three clients: **BrightPath Institute*
 |---|---|---|
 | 1 | Start here (incl. DP-900 map), Setup S0–S5, M1 Data Shapes Explorer, M2 Enrolment Database | ✅ Released |
 | 2 | M3–M6 (Azure SQL, Storage, Cosmos DB, Power BI): completes the DP-900 core | ✅ Released |
-| 3 | N1–N4 | Planned |
-| 4 | P1–P2 | Planned |
+| 3 | N1–N4 (Data Factory pipeline, Fabric lakehouse, real-time analytics, data security) | ✅ Released |
+| 4 | P1–P2 (ShopNest Analytics Platform, BrightPath Student Success Hub) | ✅ Released |
 
 ## Run locally
 The handbook is plain HTML, CSS and JavaScript, with no build step. Either double-click `index.html`, or serve the folder:
@@ -45,6 +45,7 @@ The full, tested code for each project lives in `code/<project>/`. Pages show th
 
 ```bash
 python tools/sync_code.py
+python tools/check_site.py     # aim for: problems: 0
 ```
 
 See [AUTHORING.md](AUTHORING.md) for the page template and conventions.
@@ -64,6 +65,7 @@ code/<project>/            complete, tested code for each project (what learners
 assets/css/book.css        design system (shared with the AI Projects Handbook)
 assets/js/book.js          navigation (site map), theme, copy buttons, tabs, checklists, architecture player, Python/SQL highlighting
 tools/sync_code.py         injects code/ files into pages
+tools/check_site.py        finds broken links, anchors, diagrams and tags
 ```
 
 ## Licence and citation

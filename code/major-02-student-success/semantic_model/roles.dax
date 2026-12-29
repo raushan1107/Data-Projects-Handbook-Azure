@@ -1,0 +1,4 @@
+// roles.dax - row-level security for sm_success_hub. One role: "Mentor".
+// Table: dim_mentor. The filter flows along the relationships to student_risk and student_risk_history.
+
+dim_mentor[mentor_email] = LOWER ( USERPRINCIPALNAME () )

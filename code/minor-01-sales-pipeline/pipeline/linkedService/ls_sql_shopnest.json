@@ -1,0 +1,14 @@
+{
+  "name": "ls_sql_shopnest",
+  "properties": {
+    "description": "The shopnest_dw database on the M3 server, signed in with the factory's managed identity.",
+    "type": "AzureSqlDatabase",
+    "typeProperties": {
+      "server": "sql-rrdata-<yourname>.database.windows.net",
+      "database": "shopnest_dw",
+      "encrypt": "mandatory",
+      "trustServerCertificate": false,
+      "authenticationType": "SystemAssignedManagedIdentity"
+    }
+  }
+}

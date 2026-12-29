@@ -1,0 +1,10 @@
+{
+  "name": "ds_stg_orders",
+  "properties": {
+    "description": "The staging table. Every column is text, so the copy never fails on a bad value.",
+    "linkedServiceName": { "referenceName": "ls_sql_shopnest", "type": "LinkedServiceReference" },
+    "type": "AzureSqlTable",
+    "typeProperties": { "schema": "stg", "table": "orders_daily" },
+    "schema": []
+  }
+}

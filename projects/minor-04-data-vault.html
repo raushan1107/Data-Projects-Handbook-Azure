@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N4 · Careers Data Vault · Build, Ship, Get Hired · Data</title>
+  <meta name="description" content="Protect candidates' personal data inside Azure SQL Database: roles, dynamic data masking, column-level UNMASK, row-level security, sensitivity classification and auditing. Run one query as four people and see four different answers. DP-900 security and governance.">
+  <link rel="stylesheet" href="../assets/css/book.css">
+</head>
+<body data-root="../" data-page="minor-04">
+<main>
+<div class="content">
+
+  <p class="eyebrow">Minor project · N4</p>
+  <h1>Careers Data Vault (security)</h1>
+  <p class="lead">N1 to N3 moved more data to more people, faster. This project asks who should see it. RR Skillverse Careers keeps names, phone numbers, PANs and salaries in one table that three teams share. You'll protect it <strong>inside Azure SQL Database</strong> with roles, <strong>dynamic data masking</strong>, <strong>row-level security</strong>, sensitivity labels and <strong>auditing</strong>. Then you'll run one query as four different people and get four different answers.</p>
+
+  <div class="meta-strip">
+    <div><b>Time</b><span>2–3 hours</span></div>
+    <div><b>Level</b><span>Intermediate</span></div>
+    <div><b>Azure cost</b><span>₹0 on the free offer, plus a few KB of audit logs</span></div>
+    <div><b>Industry</b><span>Careers</span></div>
+    <div><b>Role</b><span>Database administrator</span></div>
+    <div><b>DP-900</b><span>Relational data on Azure: security and governance</span></div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="brief">🏢 The brief</h2>
+  <div class="callout story">
+    <span class="title">From: Priya, Placement Lead, RR Skillverse Careers</span>
+    "Recruiters from our partner companies, our own analysts and my placement team all use the same candidate table. Last week a recruiter forwarded me a spreadsheet to ask a question, and it had another company's candidates in it, with their PAN numbers and current salaries. Nobody meant any harm. The database simply showed everything to everyone who could sign in. I need each person to see what their job needs and nothing more, and I need to be able to prove it."
+  </div>
+  <p><strong>Raushan's note:</strong> "The tempting fix is a <code>WHERE</code> clause in the app. Then someone connects Power BI, or writes a script, and the rule is gone. Put the rule where the data is, and every tool obeys it. And remember that privacy law is behind this: India's Digital Personal Data Protection Act expects organisations to take reasonable security measures over personal data. This project teaches the engineering. It isn't legal advice."</p>
+
+  <!-- ============================================================= -->
+  <h2 id="outcome">🎯 What you will build</h2>
+  <div class="grid two">
+    <div class="card">
+      <h4>Features</h4>
+      <ul>
+        <li><strong>Roles</strong> with least privilege: <code>placement_team</code>, <code>recruiter</code>, <code>analyst</code></li>
+        <li><strong>Dynamic data masking</strong> on seven personal columns</li>
+        <li><strong>Column-level UNMASK</strong>: recruiters see phone numbers but not PANs or salaries</li>
+        <li><strong>Row-level security</strong>: filter predicates hide rows, block predicates refuse writes</li>
+        <li><strong>Sensitivity labels</strong> and an <strong>audit log</strong> that records who read a labelled column</li>
+        <li>A Streamlit app that runs the same query as four people and checks each result against an answer sheet</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>In an interview, you can say…</h4>
+      <p>"I secured a candidate database shared by three teams on Azure SQL. Row-level security limits recruiters to their own companies' candidates, dynamic data masking hides PANs and salaries, and column-level UNMASK gives back only the contact details recruiters need. The app has no per-user filters at all: the same query returns different rows to different people because the database decides. I also showed where masking fails, by finding high earners with a WHERE clause on a masked column, and explained what to use instead."</p>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="learn">📖 Learn the concepts first</h2>
+  <div class="learn-links">
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/04-relational-azure.html#security" target="_blank" rel="noopener"><b>Data, Decoded · Ch 04</b>Securing relational data on Azure</a>
+    <a class="book" href="https://raushan1107.github.io/DP-handbook-by-raushanranjan/modules/06-analytics.html#governance" target="_blank" rel="noopener"><b>Data, Decoded · Ch 06</b>Data governance</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/training/modules/explore-provision-deploy-relational-database-offerings-azure/" target="_blank" rel="noopener"><b>Microsoft Learn · DP-900</b>Explore relational database services in Azure</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/azure-sql/database/security-overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>Azure SQL security overview</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/sql/relational-databases/security/dynamic-data-masking" target="_blank" rel="noopener"><b>Microsoft Learn</b>Dynamic data masking</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/sql/relational-databases/security/row-level-security" target="_blank" rel="noopener"><b>Microsoft Learn</b>Row-level security</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/azure-sql/database/data-discovery-and-classification-overview" target="_blank" rel="noopener"><b>Microsoft Learn</b>Data Discovery &amp; Classification</a>
+    <a class="ms" href="https://learn.microsoft.com/en-us/azure/azure-sql/database/auditing-setup" target="_blank" rel="noopener"><b>Microsoft Learn</b>Set up auditing</a>
+    <a class="yt" href="https://www.youtube.com/@engineeringprojectswithraushan" target="_blank" rel="noopener"><b>Build-along video</b>Engineering Projects with Raushan: N4 build-along</a>
+  </div>
+
+  <h3>Six layers, six questions</h3>
+  <p>No single feature "secures" a database. Each layer answers a different question, and M3 already gave you the first two.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Layer</th><th>Question it answers</th><th>Here</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Network</strong></td><td>Can you reach the server at all?</td><td>The server firewall (M3)</td></tr>
+        <tr><td><strong>Authentication</strong></td><td>Who are you?</td><td>Microsoft Entra ID, no passwords (M3)</td></tr>
+        <tr><td><strong>Authorisation</strong></td><td>Which tables and actions are you allowed?</td><td>Roles and <code>GRANT</code></td></tr>
+        <tr><td><strong>Row-level security</strong></td><td>Which rows?</td><td>A security policy with predicate functions</td></tr>
+        <tr><td><strong>Masking</strong></td><td>Which values, in full?</td><td><code>MASKED WITH</code> and <code>UNMASK</code></td></tr>
+        <tr><td><strong>Labels and auditing</strong></td><td>What is sensitive, and who looked at it?</td><td>Sensitivity classification and the audit log</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Encryption works underneath all of them. Azure SQL encrypts the files on disk (<em>transparent data encryption</em>, on by default) and the connection (<em>TLS</em>). Both protect against someone stealing the disk or listening on the network. Neither stops a signed-in user from reading a column they shouldn't, which is what this project is about.</p>
+
+  <h3>Who should see what</h3>
+  <p>Write this table with the client before you write any SQL. It <em>is</em> the design, and the SQL only repeats it.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Demo user</th><th>Role</th><th>Candidates</th><th>Applications</th><th>Name, email, phone</th><th>PAN, birth date, salary</th></tr></thead>
+      <tbody>
+        <tr><td><code>pt_priya</code></td><td>placement_team</td><td>12 (all)</td><td>16 (all)</td><td>Clear</td><td>Clear</td></tr>
+        <tr><td><code>rec_ananya</code></td><td>recruiter, TechNova</td><td>5</td><td>5</td><td>Clear</td><td>Masked</td></tr>
+        <tr><td><code>rec_vikram</code></td><td>recruiter, FinEdge and GreenCart</td><td>7</td><td>7</td><td>Clear</td><td>Masked</td></tr>
+        <tr><td><code>an_rahul</code></td><td>analyst</td><td>12 (all)</td><td>16 (all)</td><td>Masked</td><td>Masked</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout warn">
+    <span class="title">What about Microsoft Purview?</span>
+    DP-900 courses often name <strong>Microsoft Purview</strong> as Azure's data catalogue: it scans databases, storage and Power BI, and shows what data exists, how sensitive it is and where it flows. Learn that idea. But Microsoft's documentation now says that <a href="https://learn.microsoft.com/en-us/purview/unified-catalog" target="_blank" rel="noopener">new Purview data governance accounts can no longer be created</a>, and that data governance is moving into Microsoft Fabric (Purview's security and compliance tools continue). So this project puts labels in the database itself, and step 9 looks at the <strong>OneLake catalog</strong> in Fabric, where you can try a catalogue today.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="stack">🧰 Tech stack and prerequisites</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tool</th><th>Role in this project</th><th>Why this one</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Azure SQL Database</strong> (new database, free offer)</td><td>Holds the data and enforces every rule</td><td>Masking, row-level security, classification and auditing are all built in</td></tr>
+        <tr><td><strong>T-SQL</strong></td><td>Roles, masks, predicates, labels</td><td>Security you can read, review and keep in Git, instead of portal clicks nobody remembers</td></tr>
+        <tr><td><strong>mssql-python</strong> + <strong>azure-identity</strong></td><td>Connect without a password</td><td>The same helper as M3</td></tr>
+        <tr><td><strong>Streamlit</strong></td><td>See the data as each person</td><td>One radio button changes who is asking, and nothing else</td></tr>
+        <tr><td><strong>Azure Storage</strong> (your M4 account)</td><td>Stores the audit log</td><td>You already have it, and audit files are tiny</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Before you start</h3>
+  <ul class="checklist" id="prereq">
+    <li>Your M3 server <code>sql-rrdata-&lt;yourname&gt;</code> exists, and you are its Microsoft Entra admin (<a href="mini-03-azure-sql.html">M3</a>).</li>
+    <li>Your M4 storage account <code>strrdata&lt;yourname&gt;</code> exists (<a href="mini-04-storage-locker.html">M4</a>). Only step 8 needs it.</li>
+    <li>You can explain <code>GRANT</code> and what a role is (M3).</li>
+  </ul>
+
+  <div class="callout tip">
+    <span class="title">How this release was tested</span>
+    The handbook's rule is to test without creating Azure resources, so here is exactly what ran. All 26 SQL batches and queries, including the app's seven trials, passed SQL Server 2022's parser. The <strong>logic of the two row-level security predicates ran for real</strong> on SQL Server 2022, rewritten onto temporary tables with each user's role filled in: all four users saw exactly the rows in <code>expected.py</code>. The app ran end to end against a simulated database: every user, every table, all seven trials and every question in tab 3. <strong>Not run</strong>: the security policy, the masks, <code>EXECUTE AS</code>, the labels and auditing on a live Azure SQL Database. <code>setup_vault.py</code> checks the row counts for you, so you'll know at once if something differs. The portal steps follow Microsoft's documentation, December 2026.
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="architecture">🗺️ Architecture</h2>
+  <figure class="arch" data-arch data-intro="Press <b>Play</b> to follow one query, asked by four people, through the database's layers.">
+    <svg viewBox="0 0 920 400" role="img" aria-label="Architecture: the app runs one query as four users; Azure SQL checks the role, filters rows, masks values and writes an audit record">
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <rect class="zone" x="10" y="20" width="190" height="360" rx="14"/><text class="zone-label" x="26" y="42">Your laptop</text>
+      <rect class="zone" x="215" y="20" width="515" height="360" rx="14"/><text class="zone-label" x="231" y="42">Azure SQL Database · careers_vault</text>
+      <rect class="zone" x="745" y="20" width="165" height="360" rx="14"/><text class="zone-label" x="761" y="42">Storage (M4)</text>
+
+      <g class="node local" id="v-app"><rect x="30" y="70" width="150" height="70" rx="12"/><text x="105" y="98" text-anchor="middle">🖥️ app.py</text><text class="sub" x="105" y="118" text-anchor="middle">one query, four people</text></g>
+      <g class="node secret" id="v-id"><rect x="30" y="180" width="150" height="60" rx="12"/><text x="105" y="206" text-anchor="middle">🎫 Entra token</text><text class="sub" x="105" y="225" text-anchor="middle">then EXECUTE AS</text></g>
+      <g class="node local" id="v-exp"><rect x="30" y="295" width="150" height="60" rx="12"/><text x="105" y="321" text-anchor="middle">🧮 expected.py</text><text class="sub" x="105" y="340" text-anchor="middle">the answer sheet</text></g>
+
+      <g class="node secret" id="v-role"><rect x="235" y="70" width="140" height="70" rx="12"/><text x="305" y="98" text-anchor="middle">👥 roles</text><text class="sub" x="305" y="118" text-anchor="middle">may I read this table?</text></g>
+      <g class="node secret" id="v-rls"><rect x="400" y="70" width="145" height="70" rx="12"/><text x="472" y="98" text-anchor="middle">🚧 row security</text><text class="sub" x="472" y="118" text-anchor="middle">which rows?</text></g>
+      <g class="node secret" id="v-mask"><rect x="570" y="70" width="145" height="70" rx="12"/><text x="642" y="98" text-anchor="middle">🎭 masking</text><text class="sub" x="642" y="118" text-anchor="middle">which values?</text></g>
+      <g class="node azure" id="v-map"><rect x="235" y="210" width="145" height="70" rx="12"/><text x="307" y="238" text-anchor="middle">🗂️ sec schema</text><text class="sub" x="307" y="258" text-anchor="middle">recruiter_companies</text></g>
+      <g class="node azure" id="v-data"><rect x="405" y="200" width="310" height="90" rx="12"/><text x="560" y="228" text-anchor="middle">🗃️ dbo.candidates · dbo.applications</text><text class="sub" x="560" y="250" text-anchor="middle">12 candidates · 16 applications</text><text class="sub" x="560" y="270" text-anchor="middle">stored in full, never changed by a mask</text></g>
+      <g class="node azure" id="v-label"><rect x="405" y="315" width="310" height="45" rx="12"/><text x="560" y="343" text-anchor="middle">🏷️ sensitivity labels on 7 columns</text></g>
+      <g class="node azure" id="v-audit"><rect x="760" y="195" width="135" height="100" rx="12"/><text x="827" y="228" text-anchor="middle">📜 audit log</text><text class="sub" x="827" y="250" text-anchor="middle">who · when · what</text><text class="sub" x="827" y="268" text-anchor="middle">+ labels they read</text></g>
+
+      <path class="link" id="vl-ia" d="M105,180 L105,140"/>
+      <path class="link" id="vl-ar" d="M180,105 L235,105"/>
+      <path class="link" id="vl-rr" d="M375,105 L400,105"/>
+      <path class="link" id="vl-rm" d="M545,105 L570,105"/>
+      <path class="link" id="vl-mr" d="M345,210 L440,140"/>
+      <path class="link" id="vl-rd" d="M490,140 L510,200"/>
+      <path class="link" id="vl-dm" d="M620,200 L640,140"/>
+      <path class="link" id="vl-ld" d="M560,315 L560,290"/>
+      <path class="link" id="vl-da" d="M715,245 L760,245"/>
+      <path class="link" id="vl-ea" d="M30,325 C10,260 10,160 30,115"/>
+    </svg>
+    <script type="application/json" class="arch-steps">
+      [
+        {"on":["v-id","vl-ia","v-app"],"text":"You sign in once with <b>Microsoft Entra ID</b>. The app then borrows a demo user with <b>EXECUTE AS</b>, so you can see the data through that person's eyes."},
+        {"on":["v-app","vl-ar","v-role"],"text":"The app sends the <b>same SELECT</b> every time. First the database checks the user's <b>role</b>: may they read this table at all?"},
+        {"on":["v-role","vl-rr","v-rls","v-map","vl-mr"],"text":"<b>Row-level security</b> runs a small function for each row. For a recruiter it looks in <b>sec.recruiter_companies</b> and lets through only their own companies."},
+        {"on":["v-rls","vl-rd","v-data"],"text":"Rows that fail the check are left out <b>silently</b>. Ananya gets 5 candidates and nothing tells her there are 12."},
+        {"on":["v-data","vl-dm","v-mask"],"text":"<b>Masking</b> happens last, as the results leave. Rahul sees <b>Axxxxx</b> and <b>0.00</b>. The stored values never change."},
+        {"on":["v-label","vl-ld","v-data","vl-da","v-audit"],"text":"Seven columns carry <b>sensitivity labels</b>. When a query reads one, the <b>audit log</b> records who ran it, when, and which labels it touched."},
+        {"on":["v-exp","vl-ea","v-app"],"text":"<b>expected.py</b> works out what each person should see from the same rules in plain Python. The app compares every result with it."}
+      ]
+    </script>
+    <figcaption>N4 architecture. Green: your code. Blue: data. Amber: the layers that decide who sees what.</figcaption>
+  </figure>
+
+  <h3>Why this design? (and what we didn't choose)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Decision</th><th>We chose</th><th>Alternatives</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Where the rules live</td><td><strong>In the database</strong></td><td><code>WHERE</code> clauses in the app; one view per team</td><td>Every tool that connects obeys the same rules: this app, Power BI, a script. App filters protect only the app, and views multiply until nobody knows which is right.</td></tr>
+        <tr><td>Hiding rows</td><td><strong>Row-level security</strong></td><td>A separate table or database per company</td><td>One table stays easy to query and maintain. Separate databases give stronger isolation, and suit customers who must never share storage.</td></tr>
+        <tr><td>Hiding values</td><td><strong>Dynamic data masking</strong>, with column-level UNMASK</td><td><code>DENY SELECT</code> on columns; Always Encrypted</td><td>Masked columns keep queries and reports working. But a mask can be worked around (trial 7). <code>DENY</code> is stricter: the query fails. Always Encrypted hides values even from administrators, at the cost of most searching.</td></tr>
+        <tr><td>Who maps to which company</td><td><strong>A table</strong>, <code>sec.recruiter_companies</code></td><td>Names written in the function; one role per company</td><td>A new recruiter is one <code>INSERT</code>. No code changes, and you can list who has access with a <code>SELECT</code>.</td></tr>
+        <tr><td>Writes</td><td><strong>Block predicates</strong> as well as filters</td><td>Filters only</td><td>With filters alone, a recruiter could insert an application for a rival company, then not be able to see it.</td></tr>
+        <tr><td>Demo users</td><td><strong>Users without login</strong>, borrowed with <code>EXECUTE AS</code></td><td>Four real Entra accounts</td><td>You can test four people from one laptop, and nobody can sign in as them. In production, add Entra groups to the same roles.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="build">🛠️ Build it step by step</h2>
+  <pre data-file="Project structure" data-nocopy><code>careers-data-vault/
+├── .env.example        ← copy to .env: server and database, no password
+├── .gitignore
+├── AGENTS.md
+├── README.md
+├── requirements.txt
+├── vault_data.py       ← fictional people, and who may see what
+├── expected.py         ← the answer sheet: what each person should see
+├── vault.py            ← connect, run scripts, run a query as someone else
+├── setup_vault.py      ← build everything, then check it
+├── app.py              ← same query, four people
+└── sql/
+    ├── schema.sql      ← tables, with masks in the column definitions
+    ├── seed.sql        ← generated from vault_data.py
+    ├── security.sql    ← roles, UNMASK, row-level security
+    ├── classify.sql    ← sensitivity labels
+    └── inspect.sql     ← ask the database about its own security</code></pre>
+
+  <ol class="steps">
+    <li><strong>Create the project folder and virtual environment.</strong> Name the folder <code>careers-data-vault</code>.
+      <pre data-file="requirements.txt"><code><!--code:minor-04-data-vault/requirements.txt-->mssql-python&gt;=1.0,&lt;2
+azure-identity&gt;=1.19,&lt;2
+python-dotenv&gt;=1.0,&lt;2
+streamlit&gt;=1.40,&lt;2
+pandas&gt;=2.2,&lt;3<!--/code--></code></pre>
+      <pre data-file=".gitignore"><code><!--code:minor-04-data-vault/.gitignore--># Secrets and settings - never commit
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db<!--/code--></code></pre>
+      <pre data-file=".env.example"><code><!--code:minor-04-data-vault/.env.example--># Copy this file to .env and replace the placeholder values.
+# .env is listed in .gitignore - it never goes to GitHub.
+# There is NO password here: you sign in with Microsoft Entra ID (run `az login` first).
+
+# Your M3 server, and the NEW database for this project
+AZURE_SQL_SERVER=sql-rrdata-&lt;yourname&gt;.database.windows.net
+AZURE_SQL_DATABASE=careers_vault
+
+# Advanced, optional: a full connection string overrides the two settings above. Leave empty for Azure.
+AZURE_SQL_CONNECTION_STRING=<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt</code></pre>
+      Copy <code>.env.example</code> to <code>.env</code> and put in your server's name.
+    </li>
+
+    <li><strong>Write down who may see what, before touching Azure.</strong> Every person here is invented, with <code>example.com</code> emails and random PANs. Never practise security on real people's data.
+      <pre data-file="vault_data.py"><code class="lang-py"><!--code:minor-04-data-vault/vault_data.py-->"""
+vault_data.py - the (fictional) careers data, and who is allowed to see what.
+
+Every person, email, phone and PAN here is made up. Phones use the 90000 range,
+emails use example.com, and PANs are random letters: none belong to anyone.
+sql/seed.sql is generated from this file (python vault_data.py), and expected.py
+uses it to work out what each demo user SHOULD see.
+"""
+
+COMPANIES = [  # company_id, name, city
+    (1, "TechNova Solutions", "Noida"),
+    (2, "FinEdge Analytics", "Pune"),
+    (3, "GreenCart Retail", "Bengaluru"),
+    (4, "MediSure Health", "Hyderabad"),
+]
+
+CANDIDATES = [  # candidate_id, full_name, email, phone, date_of_birth, city, pan_number, current_ctc_lpa, expected_ctc_lpa
+    ("K001", "Aarav Mehta", "aarav.mehta@example.com", "9000010101", "1999-04-12", "Noida", "QWXPM4821K", 6.50, 9.00),
+    ("K002", "Diya Sharma", "diya.sharma@example.com", "9000010202", "2000-08-23", "Delhi", "LKRTA7310B", 4.20, 7.00),
+    ("K003", "Kabir Nair", "kabir.nair@example.com", "9000010303", "1997-01-30", "Kochi", "ZPDNE1956R", 12.00, 16.00),
+    ("K004", "Meera Iyer", "meera.iyer@example.com", "9000010404", "1998-11-05", "Chennai", "HBQSI6634M", 9.80, 13.50),
+    ("K005", "Rohan Gupta", "rohan.gupta@example.com", "9000010505", "2001-02-14", "Lucknow", "TCVGR2208D", 3.60, 6.00),
+    ("K006", "Sana Qureshi", "sana.qureshi@example.com", "9000010606", "1996-06-19", "Hyderabad", "MJWQU5579P", 18.50, 24.00),
+    ("K007", "Ishaan Verma", "ishaan.verma@example.com", "9000010707", "1999-09-09", "Pune", "FYKVL3047A", 7.20, 10.00),
+    ("K008", "Ananya Das", "ananya.das@example.com", "9000010808", "2000-12-01", "Kolkata", "RNEDB8812H", 5.40, 8.00),
+    ("K009", "Vihaan Reddy", "vihaan.reddy@example.com", "9000010909", "1995-03-27", "Bengaluru", "GSUAR6190T", 22.00, 28.00),
+    ("K010", "Fatima Khan", "fatima.khan@example.com", "9000011010", "1998-07-16", "Mumbai", "PXHOK4475C", 10.50, 14.00),
+    ("K011", "Arjun Pillai", "arjun.pillai@example.com", "9000011111", "1997-10-03", "Thiruvananthapuram", "BWZTP9023L", 14.00, 18.00),
+    ("K012", "Neha Joshi", "neha.joshi@example.com", "9000011212", "2001-05-21", "Jaipur", "DMCYJ1368E", 0.00, 5.50),
+]
+
+APPLICATIONS = [  # candidate_id, company_id, role_title, applied_on, stage   (ids 1001, 1002, ... in this order)
+    ("K001", 1, "Data Analyst", "2027-02-01", "Interview"),
+    ("K002", 1, "Data Analyst", "2027-02-02", "Applied"),
+    ("K003", 2, "Data Engineer", "2027-02-02", "Offer"),
+    ("K004", 2, "Data Analyst", "2027-02-03", "Interview"),
+    ("K005", 3, "BI Developer", "2027-02-03", "Applied"),
+    ("K006", 4, "Data Engineer", "2027-02-04", "Interview"),
+    ("K007", 1, "Data Engineer", "2027-02-04", "Screening"),
+    ("K007", 2, "Data Engineer", "2027-02-05", "Applied"),
+    ("K008", 3, "Data Analyst", "2027-02-05", "Screening"),
+    ("K009", 4, "Analytics Lead", "2027-02-06", "Offer"),
+    ("K010", 2, "BI Developer", "2027-02-06", "Rejected"),
+    ("K011", 1, "Data Engineer", "2027-02-07", "Interview"),
+    ("K012", 3, "Data Analyst", "2027-02-07", "Applied"),
+    ("K003", 4, "Data Engineer", "2027-02-08", "Screening"),
+    ("K010", 4, "Data Analyst", "2027-02-08", "Applied"),
+    ("K006", 1, "Analytics Lead", "2027-02-09", "Applied"),
+]
+
+# The demo users (created WITHOUT LOGIN) and their role. Recruiters only work for some companies.
+DEMO_USERS = {
+    "pt_priya": "placement_team",   # RR Skillverse placement officer: everything, unmasked
+    "rec_ananya": "recruiter",      # recruiter for TechNova
+    "rec_vikram": "recruiter",      # recruiter for FinEdge and GreenCart
+    "an_rahul": "analyst",          # analyst: every row, every personal detail masked
+}
+RECRUITER_COMPANIES = [("rec_ananya", 1), ("rec_vikram", 2), ("rec_vikram", 3)]
+
+
+def _q(v) -&gt; str:
+    return "N'" + str(v).replace("'", "''") + "'" if isinstance(v, str) else f"{v:.2f}" if isinstance(v, float) else str(v)
+
+
+def seed_sql() -&gt; str:
+    lines = ["-- seed.sql - fictional data, GENERATED by `python vault_data.py`. Edit vault_data.py, not this file.",
+             "-- Safe to run again: it empties the tables first.", "",
+             "DELETE FROM dbo.applications;", "DELETE FROM dbo.candidates;", "DELETE FROM dbo.companies;",
+             "DELETE FROM sec.recruiter_companies;", "GO", "",
+             "INSERT INTO dbo.companies (company_id, name, city) VALUES"]
+    lines.append(",\n".join(f"    ({', '.join(_q(v) for v in row)})" for row in COMPANIES) + ";")
+    lines += ["", "INSERT INTO dbo.candidates (candidate_id, full_name, email, phone, date_of_birth, city, pan_number, "
+              "current_ctc_lpa, expected_ctc_lpa) VALUES"]
+    lines.append(",\n".join(f"    ({', '.join(_q(v) for v in row)})" for row in CANDIDATES) + ";")
+    lines += ["", "SET IDENTITY_INSERT dbo.applications ON;   -- fixed ids, so every learner's 1007 is the same row",
+              "INSERT INTO dbo.applications (application_id, candidate_id, company_id, role_title, applied_on, stage) VALUES"]
+    lines.append(",\n".join(f"    ({i}, {', '.join(_q(v) for v in row)})" for i, row in enumerate(APPLICATIONS, 1001)) + ";")
+    lines.append("SET IDENTITY_INSERT dbo.applications OFF;")
+    lines += ["", "-- Which recruiter works for which company (row-level security reads this)",
+              "INSERT INTO sec.recruiter_companies (user_name, company_id) VALUES"]
+    lines.append(",\n".join(f"    ({_q(u)}, {c})" for u, c in RECRUITER_COMPANIES) + ";")
+    lines.append("GO")
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    from pathlib import Path
+    out = Path(__file__).parent / "sql" / "seed.sql"
+    out.write_text(seed_sql(), encoding="utf-8", newline="\n")
+    print(f"Wrote {out.name}: {len(COMPANIES)} companies, {len(CANDIDATES)} candidates, {len(APPLICATIONS)} applications")<!--/code--></code></pre>
+      <pre data-file="expected.py"><code class="lang-py"><!--code:minor-04-data-vault/expected.py-->"""
+expected.py - the answer sheet: what EACH demo user should see, worked out in plain Python.
+
+Run:  python expected.py
+Then compare with the app (tab 1). If the database shows something different,
+a mask, a grant or a predicate is wrong.
+"""
+
+import vault_data as vd
+
+MASKED_ALWAYS = ("date_of_birth", "pan_number", "current_ctc_lpa", "expected_ctc_lpa")   # only UNMASK-all sees these
+RECRUITER_UNMASKED = ("full_name", "email", "phone")
+
+
+def mask(column: str, value):
+    """The same masks as schema.sql, done by hand."""
+    if column == "full_name":                       # partial(1,"xxxxx",0)
+        return value[:1] + "xxxxx"
+    if column == "email":                           # email()
+        return value[:1] + "XXX@XXXX.com"
+    if column == "phone":                           # partial(0,"XXXXXX",4)
+        return "XXXXXX" + value[-4:]
+    if column == "pan_number":                      # partial(2,"XXXXXXX",1)
+        return value[:2] + "XXXXXXX" + value[-1:]
+    if column == "date_of_birth":                   # default() on a date
+        return "1900-01-01"
+    if column in ("current_ctc_lpa", "expected_ctc_lpa"):   # default() on a number
+        return 0.0
+    return value
+
+
+COLUMNS = ["candidate_id", "full_name", "email", "phone", "date_of_birth", "city", "pan_number",
+           "current_ctc_lpa", "expected_ctc_lpa"]
+
+
+def visible_applications(user: str) -&gt; list[tuple]:
+    role = vd.DEMO_USERS[user]
+    apps = [(i, *row) for i, row in enumerate(vd.APPLICATIONS, 1001)]
+    if role == "recruiter":
+        mine = {c for u, c in vd.RECRUITER_COMPANIES if u == user}
+        apps = [a for a in apps if a[2] in mine]
+    return apps
+
+
+def visible_candidates(user: str) -&gt; list[dict]:
+    role = vd.DEMO_USERS[user]
+    ids = {a[1] for a in visible_applications(user)} if role == "recruiter" else {c[0] for c in vd.CANDIDATES}
+    rows = []
+    for cand in vd.CANDIDATES:
+        if cand[0] not in ids:
+            continue
+        row = dict(zip(COLUMNS, cand))
+        if role == "analyst":
+            row = {k: mask(k, v) for k, v in row.items()}
+        elif role == "recruiter":
+            row = {k: (v if k in RECRUITER_UNMASKED else mask(k, v)) for k, v in row.items()}
+        rows.append(row)
+    return rows
+
+
+if __name__ == "__main__":
+    for user, role in vd.DEMO_USERS.items():
+        cands, apps = visible_candidates(user), visible_applications(user)
+        print(f"\n{user} ({role}): {len(cands)} candidates, {len(apps)} applications "
+              f"(ids {', '.join(str(a[0]) for a in apps)})")
+        for row in cands[:2]:
+            print("   ", " | ".join(str(row[c]) for c in COLUMNS))<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">python vault_data.py
+python expected.py</code></pre>
+      <div class="you-should-see"><code>Wrote seed.sql: 4 companies, 12 candidates, 16 applications</code>, then the four users: Priya 12 candidates and 16 applications, Ananya 5 and 5, Vikram 7 and 7, Rahul 12 and 16. Compare K001's line under Priya, Ananya and Rahul: the same person, shown three ways.</div>
+    </li>
+
+    <li><strong>Create the database <code>careers_vault</code></strong> on your M3 server, the same way as in M3 and N1: portal → <b>SQL databases</b> → <b>Create</b> → <b>Apply offer</b> (free), server <code>sql-rrdata-&lt;yourname&gt;</code>, name <code>careers_vault</code>, and when the free limit is reached: <b>Auto-pause the database until next month</b>.
+      <div class="you-should-see">the database's <b>Overview</b> page with <b>Status: Online</b>. If your laptop's IP address has changed since M3, add it again: the server → <b>Networking</b> → <b>Add your client IPv4 address</b> → <b>Save</b>.</div>
+    </li>
+
+    <li><strong>Write the tables, with the masks in them.</strong> A mask is part of the column's definition. Note <code>city</code>: it has no mask, because the teams agreed that it isn't personal enough on its own.
+      <pre data-file="sql/schema.sql"><code class="lang-sql"><!--code:minor-04-data-vault/sql/schema.sql-->-- schema.sql - RR Skillverse Careers: candidates, companies and applications.
+-- The personal columns are MASKED in the table definition itself (dynamic data masking):
+-- the data is stored as it is, but anyone without UNMASK sees a masked version.
+-- Safe to run again: it drops everything first, which DELETES the data.
+
+-- Drop in reverse order: the policy is bound to the functions, the functions to the tables
+DROP SECURITY POLICY IF EXISTS sec.careers_policy;
+DROP FUNCTION IF EXISTS sec.fn_company_access;
+DROP FUNCTION IF EXISTS sec.fn_candidate_access;
+DROP TABLE IF EXISTS dbo.applications;
+DROP TABLE IF EXISTS dbo.candidates;
+DROP TABLE IF EXISTS dbo.companies;
+DROP TABLE IF EXISTS sec.recruiter_companies;
+GO
+
+IF SCHEMA_ID('sec') IS NULL EXEC('CREATE SCHEMA sec');   -- security objects live apart from the data
+GO
+
+CREATE TABLE dbo.companies (
+    company_id  INT           NOT NULL CONSTRAINT pk_companies PRIMARY KEY,
+    name        NVARCHAR(100) NOT NULL,
+    city        NVARCHAR(60)  NOT NULL
+);
+
+CREATE TABLE dbo.candidates (
+    candidate_id     CHAR(4)       NOT NULL CONSTRAINT pk_candidates PRIMARY KEY,
+    full_name        NVARCHAR(100) MASKED WITH (FUNCTION = 'partial(1,"xxxxx",0)')    NOT NULL,  -- Aarav Mehta -&gt; Axxxxx
+    email            NVARCHAR(200) MASKED WITH (FUNCTION = 'email()')                 NOT NULL,  -- aXXX@XXXX.com
+    phone            VARCHAR(15)   MASKED WITH (FUNCTION = 'partial(0,"XXXXXX",4)')   NOT NULL,  -- XXXXXX0101
+    date_of_birth    DATE          MASKED WITH (FUNCTION = 'default()')               NOT NULL,  -- 1900-01-01
+    city             NVARCHAR(60)  NOT NULL,                                                     -- not personal enough to mask
+    pan_number       CHAR(10)      MASKED WITH (FUNCTION = 'partial(2,"XXXXXXX",1)')  NOT NULL,  -- QWXXXXXXXK
+    current_ctc_lpa  DECIMAL(5,2)  MASKED WITH (FUNCTION = 'default()')               NOT NULL,  -- 0.00
+    expected_ctc_lpa DECIMAL(5,2)  MASKED WITH (FUNCTION = 'default()')               NOT NULL,
+    CONSTRAINT uq_candidates_email UNIQUE (email),
+    CONSTRAINT ck_candidates_ctc CHECK (current_ctc_lpa &gt;= 0 AND expected_ctc_lpa &gt;= 0)
+);
+
+CREATE TABLE dbo.applications (
+    application_id INT IDENTITY(1001, 1) NOT NULL CONSTRAINT pk_applications PRIMARY KEY,
+    candidate_id   CHAR(4)       NOT NULL CONSTRAINT fk_applications_candidate REFERENCES dbo.candidates (candidate_id),
+    company_id     INT           NOT NULL CONSTRAINT fk_applications_company REFERENCES dbo.companies (company_id),
+    role_title     NVARCHAR(100) NOT NULL,
+    applied_on     DATE          NOT NULL,
+    stage          NVARCHAR(20)  NOT NULL CONSTRAINT ck_applications_stage
+                   CHECK (stage IN ('Applied', 'Screening', 'Interview', 'Offer', 'Rejected', 'Joined'))
+);
+
+-- Which recruiter works for which company. Row-level security reads this table.
+CREATE TABLE sec.recruiter_companies (
+    user_name  SYSNAME NOT NULL,
+    company_id INT     NOT NULL CONSTRAINT fk_recruiter_companies_company REFERENCES dbo.companies (company_id),
+    CONSTRAINT pk_recruiter_companies PRIMARY KEY (user_name, company_id)
+);
+GO<!--/code--></code></pre>
+      <pre data-file="sql/seed.sql"><code class="lang-sql"><!--code:minor-04-data-vault/sql/seed.sql-->-- seed.sql - fictional data, GENERATED by `python vault_data.py`. Edit vault_data.py, not this file.
+-- Safe to run again: it empties the tables first.
+
+DELETE FROM dbo.applications;
+DELETE FROM dbo.candidates;
+DELETE FROM dbo.companies;
+DELETE FROM sec.recruiter_companies;
+GO
+
+INSERT INTO dbo.companies (company_id, name, city) VALUES
+    (1, N'TechNova Solutions', N'Noida'),
+    (2, N'FinEdge Analytics', N'Pune'),
+    (3, N'GreenCart Retail', N'Bengaluru'),
+    (4, N'MediSure Health', N'Hyderabad');
+
+INSERT INTO dbo.candidates (candidate_id, full_name, email, phone, date_of_birth, city, pan_number, current_ctc_lpa, expected_ctc_lpa) VALUES
+    (N'K001', N'Aarav Mehta', N'aarav.mehta@example.com', N'9000010101', N'1999-04-12', N'Noida', N'QWXPM4821K', 6.50, 9.00),
+    (N'K002', N'Diya Sharma', N'diya.sharma@example.com', N'9000010202', N'2000-08-23', N'Delhi', N'LKRTA7310B', 4.20, 7.00),
+    (N'K003', N'Kabir Nair', N'kabir.nair@example.com', N'9000010303', N'1997-01-30', N'Kochi', N'ZPDNE1956R', 12.00, 16.00),
+    (N'K004', N'Meera Iyer', N'meera.iyer@example.com', N'9000010404', N'1998-11-05', N'Chennai', N'HBQSI6634M', 9.80, 13.50),
+    (N'K005', N'Rohan Gupta', N'rohan.gupta@example.com', N'9000010505', N'2001-02-14', N'Lucknow', N'TCVGR2208D', 3.60, 6.00),
+    (N'K006', N'Sana Qureshi', N'sana.qureshi@example.com', N'9000010606', N'1996-06-19', N'Hyderabad', N'MJWQU5579P', 18.50, 24.00),
+    (N'K007', N'Ishaan Verma', N'ishaan.verma@example.com', N'9000010707', N'1999-09-09', N'Pune', N'FYKVL3047A', 7.20, 10.00),
+    (N'K008', N'Ananya Das', N'ananya.das@example.com', N'9000010808', N'2000-12-01', N'Kolkata', N'RNEDB8812H', 5.40, 8.00),
+    (N'K009', N'Vihaan Reddy', N'vihaan.reddy@example.com', N'9000010909', N'1995-03-27', N'Bengaluru', N'GSUAR6190T', 22.00, 28.00),
+    (N'K010', N'Fatima Khan', N'fatima.khan@example.com', N'9000011010', N'1998-07-16', N'Mumbai', N'PXHOK4475C', 10.50, 14.00),
+    (N'K011', N'Arjun Pillai', N'arjun.pillai@example.com', N'9000011111', N'1997-10-03', N'Thiruvananthapuram', N'BWZTP9023L', 14.00, 18.00),
+    (N'K012', N'Neha Joshi', N'neha.joshi@example.com', N'9000011212', N'2001-05-21', N'Jaipur', N'DMCYJ1368E', 0.00, 5.50);
+
+SET IDENTITY_INSERT dbo.applications ON;   -- fixed ids, so every learner's 1007 is the same row
+INSERT INTO dbo.applications (application_id, candidate_id, company_id, role_title, applied_on, stage) VALUES
+    (1001, N'K001', 1, N'Data Analyst', N'2027-02-01', N'Interview'),
+    (1002, N'K002', 1, N'Data Analyst', N'2027-02-02', N'Applied'),
+    (1003, N'K003', 2, N'Data Engineer', N'2027-02-02', N'Offer'),
+    (1004, N'K004', 2, N'Data Analyst', N'2027-02-03', N'Interview'),
+    (1005, N'K005', 3, N'BI Developer', N'2027-02-03', N'Applied'),
+    (1006, N'K006', 4, N'Data Engineer', N'2027-02-04', N'Interview'),
+    (1007, N'K007', 1, N'Data Engineer', N'2027-02-04', N'Screening'),
+    (1008, N'K007', 2, N'Data Engineer', N'2027-02-05', N'Applied'),
+    (1009, N'K008', 3, N'Data Analyst', N'2027-02-05', N'Screening'),
+    (1010, N'K009', 4, N'Analytics Lead', N'2027-02-06', N'Offer'),
+    (1011, N'K010', 2, N'BI Developer', N'2027-02-06', N'Rejected'),
+    (1012, N'K011', 1, N'Data Engineer', N'2027-02-07', N'Interview'),
+    (1013, N'K012', 3, N'Data Analyst', N'2027-02-07', N'Applied'),
+    (1014, N'K003', 4, N'Data Engineer', N'2027-02-08', N'Screening'),
+    (1015, N'K010', 4, N'Data Analyst', N'2027-02-08', N'Applied'),
+    (1016, N'K006', 1, N'Analytics Lead', N'2027-02-09', N'Applied');
+SET IDENTITY_INSERT dbo.applications OFF;
+
+-- Which recruiter works for which company (row-level security reads this)
+INSERT INTO sec.recruiter_companies (user_name, company_id) VALUES
+    (N'rec_ananya', 1),
+    (N'rec_vikram', 2),
+    (N'rec_vikram', 3);
+GO<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Write the rules.</strong> This is the heart of the project. Read it next to the "Who should see what" table and find the line for each cell.
+      <pre data-file="sql/security.sql"><code class="lang-sql"><!--code:minor-04-data-vault/sql/security.sql-->-- security.sql - who sees which rows, and which columns they see unmasked.
+--   placement_team : every row, every column unmasked, can change data
+--   recruiter      : only applications for THEIR companies, and only those candidates;
+--                    name, email and phone unmasked (they must call people); PAN, birth date and CTC masked
+--   analyst        : every row, every personal column masked; counts and trends only
+-- Safe to run again.
+
+-- 1. Roles and their permissions (the same idea as M3)
+IF DATABASE_PRINCIPAL_ID('placement_team') IS NULL CREATE ROLE placement_team;
+IF DATABASE_PRINCIPAL_ID('recruiter') IS NULL      CREATE ROLE recruiter;
+IF DATABASE_PRINCIPAL_ID('analyst') IS NULL        CREATE ROLE analyst;
+GO
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO placement_team;
+GRANT UNMASK TO placement_team;                                      -- the whole database, unmasked
+
+GRANT SELECT ON SCHEMA::dbo TO recruiter;
+GRANT INSERT, UPDATE ON OBJECT::dbo.applications TO recruiter;       -- they log and move applications
+GRANT UNMASK ON dbo.candidates(full_name) TO recruiter;              -- column by column: just what the job needs
+GRANT UNMASK ON dbo.candidates(email) TO recruiter;
+GRANT UNMASK ON dbo.candidates(phone) TO recruiter;
+
+GRANT SELECT ON SCHEMA::dbo TO analyst;                              -- no UNMASK at all
+GO
+
+-- 2. Demo users WITHOUT LOGIN (nobody can sign in as them; the app borrows them with EXECUTE AS)
+IF DATABASE_PRINCIPAL_ID('pt_priya') IS NULL   CREATE USER pt_priya WITHOUT LOGIN;
+IF DATABASE_PRINCIPAL_ID('rec_ananya') IS NULL CREATE USER rec_ananya WITHOUT LOGIN;
+IF DATABASE_PRINCIPAL_ID('rec_vikram') IS NULL CREATE USER rec_vikram WITHOUT LOGIN;
+IF DATABASE_PRINCIPAL_ID('an_rahul') IS NULL   CREATE USER an_rahul WITHOUT LOGIN;
+GO
+IF IS_ROLEMEMBER('placement_team', 'pt_priya') = 0 ALTER ROLE placement_team ADD MEMBER pt_priya;
+IF IS_ROLEMEMBER('recruiter', 'rec_ananya') = 0     ALTER ROLE recruiter ADD MEMBER rec_ananya;
+IF IS_ROLEMEMBER('recruiter', 'rec_vikram') = 0     ALTER ROLE recruiter ADD MEMBER rec_vikram;
+IF IS_ROLEMEMBER('analyst', 'an_rahul') = 0         ALTER ROLE analyst ADD MEMBER an_rahul;
+GO
+
+-- 3. Row-level security: predicate functions say "may the current user see this row?"
+--    They return one row (allowed) or no rows (hidden). SCHEMABINDING stops anyone
+--    dropping or changing the tables underneath them while the policy is on.
+DROP SECURITY POLICY IF EXISTS sec.careers_policy;
+GO
+CREATE OR ALTER FUNCTION sec.fn_company_access(@company_id INT)
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    SELECT 1 AS allowed
+    WHERE IS_ROLEMEMBER('placement_team') = 1
+       OR IS_ROLEMEMBER('analyst') = 1
+       OR IS_ROLEMEMBER('db_owner') = 1                     -- you, the admin, still see everything
+       OR EXISTS (SELECT 1 FROM sec.recruiter_companies AS rc
+                  WHERE rc.company_id = @company_id AND rc.user_name = USER_NAME());
+GO
+
+CREATE OR ALTER FUNCTION sec.fn_candidate_access(@candidate_id CHAR(4))
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    SELECT 1 AS allowed
+    WHERE IS_ROLEMEMBER('placement_team') = 1
+       OR IS_ROLEMEMBER('analyst') = 1
+       OR IS_ROLEMEMBER('db_owner') = 1
+       OR EXISTS (SELECT 1 FROM dbo.applications AS a
+                  JOIN sec.recruiter_companies AS rc ON rc.company_id = a.company_id
+                  WHERE a.candidate_id = @candidate_id AND rc.user_name = USER_NAME());
+GO
+
+-- 4. The policy ties the functions to the tables.
+--    FILTER hides rows from SELECT, UPDATE and DELETE (quietly: 0 rows affected).
+--    BLOCK refuses writes that would create or move a row outside what you may see (loudly: an error).
+CREATE SECURITY POLICY sec.careers_policy
+    ADD FILTER PREDICATE sec.fn_company_access(company_id)     ON dbo.applications,
+    ADD BLOCK  PREDICATE sec.fn_company_access(company_id)     ON dbo.applications AFTER INSERT,
+    ADD BLOCK  PREDICATE sec.fn_company_access(company_id)     ON dbo.applications AFTER UPDATE,
+    ADD FILTER PREDICATE sec.fn_candidate_access(candidate_id) ON dbo.candidates
+WITH (STATE = ON);
+GO<!--/code--></code></pre>
+      <pre data-file="sql/classify.sql"><code class="lang-sql"><!--code:minor-04-data-vault/sql/classify.sql-->-- classify.sql - label the sensitive columns (Data Discovery &amp; Classification).
+-- Labels travel with the column: the portal shows them, auditing records when they are read,
+-- and governance tools can report on them. Safe to run again (ADD replaces an existing label).
+
+ADD SENSITIVITY CLASSIFICATION TO dbo.candidates.full_name
+    WITH (LABEL = 'Confidential', INFORMATION_TYPE = 'Name', RANK = MEDIUM);
+ADD SENSITIVITY CLASSIFICATION TO dbo.candidates.email, dbo.candidates.phone
+    WITH (LABEL = 'Confidential', INFORMATION_TYPE = 'Contact Info', RANK = MEDIUM);
+ADD SENSITIVITY CLASSIFICATION TO dbo.candidates.date_of_birth
+    WITH (LABEL = 'Confidential', INFORMATION_TYPE = 'Date Of Birth', RANK = MEDIUM);
+ADD SENSITIVITY CLASSIFICATION TO dbo.candidates.pan_number
+    WITH (LABEL = 'Highly Confidential', INFORMATION_TYPE = 'National ID', RANK = HIGH);
+ADD SENSITIVITY CLASSIFICATION TO dbo.candidates.current_ctc_lpa, dbo.candidates.expected_ctc_lpa
+    WITH (LABEL = 'Highly Confidential', INFORMATION_TYPE = 'Financial', RANK = HIGH);
+GO<!--/code--></code></pre>
+    </li>
+
+    <li><strong>Build the vault, and let the script check it.</strong>
+      <pre data-file="vault.py"><code class="lang-py"><!--code:minor-04-data-vault/vault.py-->"""
+vault.py - everything that talks to the careers_vault database.
+
+The same helper as M3 (azure_sql.py), with new demo users. It knows nothing
+about web pages, so setup_vault.py, app.py and your own scripts can use it.
+
+What this file teaches (DP-900, "Security and governance of data"):
+  1. Connecting with Microsoft Entra ID (no password)
+  2. Seeing the SAME query through different people's eyes with EXECUTE AS,
+     so masking and row-level security can be checked, not just believed
+"""
+
+import os
+import re
+import time
+from contextlib import closing
+from pathlib import Path
+
+import mssql_python
+from azure.identity import DefaultAzureCredential
+from dotenv import load_dotenv
+
+import vault_data
+
+load_dotenv()  # copies the values in .env into environment variables
+
+HERE = Path(__file__).parent
+SQL_DIR = HERE / "sql"
+
+# The only users the app may impersonate. Never take a user name from typing.
+DEMO_USERS = tuple(vault_data.DEMO_USERS)
+
+
+# ---------------------------------------------------------------------------
+# 1. Settings: read from .env, never hard-coded
+# ---------------------------------------------------------------------------
+def get_settings() -&gt; dict:
+    """Return the server and database names, failing early with a clear message.
+
+    AZURE_SQL_CONNECTION_STRING is an advanced override (for example a local
+    SQL Server or a Docker container). Most learners leave it empty.
+    """
+    override = os.getenv("AZURE_SQL_CONNECTION_STRING", "").strip()
+    if override:
+        return {"connection_string": override, "server": "(custom connection string)", "database": ""}
+
+    server = os.getenv("AZURE_SQL_SERVER", "").strip()
+    database = os.getenv("AZURE_SQL_DATABASE", "").strip()
+    missing = [name for name, value in (("AZURE_SQL_SERVER", server), ("AZURE_SQL_DATABASE", database))
+               if not value]
+    if missing:
+        raise RuntimeError(f"Missing settings: {', '.join(missing)}. "
+                           "Copy .env.example to .env and fill in your values (see the project page).")
+    if not server.endswith(".database.windows.net"):
+        server += ".database.windows.net"  # accept the short name too
+    return {"server": server, "database": database}
+
+
+def connection_string(settings: dict) -&gt; str:
+    """Where the database is, and how to talk to it.
+
+    There is no user name or password in here: identity comes from Microsoft
+    Entra ID through the token provider in connect().
+    """
+    if settings.get("connection_string"):
+        return settings["connection_string"]
+    return (f"Server=tcp:{settings['server']},1433;"
+            f"Database={settings['database']};"
+            "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30")
+
+
+# ---------------------------------------------------------------------------
+# 2. Connect, waiting for a paused database to wake up
+# ---------------------------------------------------------------------------
+_credential = None
+
+
+def _token_provider():
+    """One shared Entra ID credential.
+
+    On your laptop DefaultAzureCredential finds your 'az login'. Deployed in
+    Azure, the same line finds the app's managed identity. No code change.
+    """
+    global _credential
+    if _credential is None:
+        _credential = DefaultAzureCredential(exclude_interactive_browser_credential=True)
+    return _credential
+
+
+WAKING_UP = ("40613", "not currently available", "40501", "service is currently busy")
+
+
+def connect(autocommit: bool = True, attempts: int = 6, wait_seconds: int = 10):
+    """Open a connection. Retries while a serverless database resumes.
+
+    The free-offer database is *serverless*: after an hour or so with no
+    connections it pauses, and you pay nothing for compute. The first
+    connection after that wakes it up, which can take up to a minute and
+    fails with error 40613 in the meantime. Production code retries; so do we.
+    """
+    settings = get_settings()
+    kwargs = {} if settings.get("connection_string") else {"token_provider": _token_provider()}
+    for attempt in range(1, attempts + 1):
+        try:
+            return mssql_python.connect(connection_string(settings), autocommit=autocommit, **kwargs)
+        except mssql_python.Error as exc:
+            if attempt &lt; attempts and any(sign in str(exc) for sign in WAKING_UP):
+                time.sleep(wait_seconds)  # the database is resuming: wait, then try again
+                continue
+            raise
+    raise RuntimeError("unreachable")
+
+
+# ---------------------------------------------------------------------------
+# 3. Running SQL: whole scripts, single queries, procedures
+# ---------------------------------------------------------------------------
+def split_batches(script: str) -&gt; list[str]:
+    """Split a T-SQL script on lines that contain only GO.
+
+    Batches that hold nothing but comments are dropped: there's nothing to run.
+    """
+    batches = re.split(r"^\s*GO\s*;?\s*$", script, flags=re.I | re.M)
+    has_code = lambda b: any(line.strip() and not line.strip().startswith("--") for line in b.splitlines())
+    return [b.strip() for b in batches if has_code(b)]
+
+
+def run_script(conn, name: str) -&gt; int:
+    """Run sql/&lt;name&gt; batch by batch. Returns how many batches ran."""
+    batches = split_batches((SQL_DIR / name).read_text(encoding="utf-8"))
+    with closing(conn.cursor()) as cur:
+        for batch in batches:
+            cur.execute(batch)
+    return len(batches)
+
+
+def _results(cur) -&gt; tuple[list[str], list[tuple]]:
+    """Columns and rows of the last result set that has any (or empty)."""
+    columns, rows = [], []
+    while True:
+        if cur.description:
+            columns = [d[0] for d in cur.description]
+            rows = [tuple(r) for r in cur.fetchall()]
+        if not cur.nextset():
+            return columns, rows
+
+
+def run_query(conn, sql: str, params: tuple = ()) -&gt; tuple[list[str], list[tuple]]:
+    """Run SQL as yourself (the database admin) and return (columns, rows)."""
+    with closing(conn.cursor()) as cur:
+        cur.execute(sql, params)
+        return _results(cur)
+
+
+def run_as(conn, user: str, sql: str, params: tuple = ()) -&gt; tuple[list[str], list[tuple]]:
+    """Run SQL with ANOTHER user's permissions, then switch back.
+
+    EXECUTE AS USER ... WITH COOKIE means only someone holding the cookie
+    (this function) can switch back with REVERT. If the SQL you type contains
+    REVERT on its own, the database refuses it, so typed SQL can never climb
+    back up to your admin rights.
+    """
+    if user not in DEMO_USERS:  # the name goes into SQL text, so only allow known names
+        raise ValueError(f"Unknown demo user: {user}")
+    with closing(conn.cursor()) as cur:
+        cur.execute("SET NOCOUNT ON; DECLARE @cookie VARBINARY(8000); "
+                    f"EXECUTE AS USER = '{user}' WITH COOKIE INTO @cookie; SELECT @cookie;")
+        cookie = cur.fetchone()[0]
+        try:
+            cur.execute(sql, params)
+            return _results(cur)
+        finally:
+            cur.execute("DECLARE @cookie VARBINARY(8000) = ?; REVERT WITH COOKIE = @cookie;", (cookie,))
+
+
+def load_named(name: str) -&gt; dict[str, str]:
+    """Split a .sql file on its '-- name:' lines into {title: sql}."""
+    text = (SQL_DIR / name).read_text(encoding="utf-8")
+    parts = re.split(r"^-- name:\s*(.+)$", text, flags=re.M)
+    return {title.strip(): sql.strip() for title, sql in zip(parts[1::2], parts[2::2])}
+
+
+# ---------------------------------------------------------------------------
+# 4. Turn technical errors into messages a learner can act on
+# ---------------------------------------------------------------------------
+def friendly_error(exc: Exception) -&gt; str:
+    text = str(exc)
+    ip = re.search(r"IP address '([\d.]+)'", text)
+    if "is not allowed to access the server" in text or "40615" in text:
+        where = f" ({ip.group(1)})" if ip else ""
+        return (f"🧱 The server's firewall blocked your laptop's IP address{where}. Portal → your SQL server → "
+                "Networking → Add your client IPv4 address → Save, wait a minute, then try again.")
+    if any(sign in text for sign in WAKING_UP):
+        return "😴 The database is paused and still waking up. Wait a minute and try again."
+    if "DefaultAzureCredential" in text or "CredentialUnavailable" in text or "az login" in text:
+        return "🔑 Couldn't get a sign-in token. Run `az login` in the terminal, then restart the app."
+    if "Login failed" in text or "18456" in text:
+        return ("🔑 Login failed. The account you used in `az login` must be the server's Microsoft Entra admin "
+                "(Portal → SQL server → Microsoft Entra ID). Check `az account show`.")
+    if "Cannot open database" in text or "4060" in text:
+        return "🔍 That database doesn't exist on this server. Check AZURE_SQL_DATABASE in .env."
+    if "No such host" in text or "server was not found" in text or "getaddrinfo" in text:
+        return "🌐 Server not found. Check AZURE_SQL_SERVER in .env, for example sql-rrdata-priya.database.windows.net."
+    if "block predicate" in text:
+        return ("🧱 Blocked by row-level security: the row would end up somewhere you aren't allowed to see "
+                "(a BLOCK predicate on dbo.applications).")
+    if "fn_get_audit_file" in text or "AUDIT_STORAGE" in text:
+        return ("📜 Couldn't read the audit log. Turn auditing on (SQL server → Auditing → Storage), use the app "
+                "once, then put your storage account and server names into the URL in sql/inspect.sql.")
+    if "permission was denied" in text:
+        return f"🛡️ Permission denied, as the role intends: {text.split('[SQL Server]')[-1].strip()}"
+    if "revert" in text.lower() or "cookie" in text.lower():
+        return "🛡️ Refused: typed SQL can't switch back to the admin's rights. That's the point of the cookie."
+    return f"⚠️ {text.split('[SQL Server]')[-1].strip()}"<!--/code--></code></pre>
+      <pre data-file="setup_vault.py"><code class="lang-py"><!--code:minor-04-data-vault/setup_vault.py-->"""
+setup_vault.py - build the careers_vault: tables with masks, fictional data, roles,
+row-level security and sensitivity labels.
+
+Run once, as the server's Entra admin (az login):   python setup_vault.py
+Safe to run again, but it resets the data (schema.sql recreates the tables).
+"""
+
+from contextlib import closing
+
+import expected
+import vault
+
+SCRIPTS = ["schema.sql", "seed.sql", "security.sql", "classify.sql"]
+
+try:
+    with closing(vault.connect()) as conn:
+        for script in SCRIPTS:
+            print(f"Running {script}: {vault.run_script(conn, script)} batch(es)")
+
+        # Prove it straight away: count what each demo user can see, and compare with the answer sheet
+        print(f"\n{'user':&lt;12}{'candidates':&gt;11}{'applications':&gt;14}")
+        all_ok = True
+        for user in vault.DEMO_USERS:
+            _, c = vault.run_as(conn, user, "SELECT COUNT(*) FROM dbo.candidates")
+            _, a = vault.run_as(conn, user, "SELECT COUNT(*) FROM dbo.applications")
+            want = (len(expected.visible_candidates(user)), len(expected.visible_applications(user)))
+            ok = (c[0][0], a[0][0]) == want
+            all_ok &amp;= ok
+            print(f"{user:&lt;12}{c[0][0]:&gt;11}{a[0][0]:&gt;14}" + ("   ✓" if ok else f"   ✗ expected {want}"))
+    print("\nThe vault is ready. ✅" if all_ok else "\nSomething differs: check security.sql. ❌")
+except Exception as exc:
+    raise SystemExit(f"❌ {vault.friendly_error(exc)}")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">az login
+python setup_vault.py</code></pre>
+      <div class="you-should-see">four <code>Running …</code> lines, then a table with a ✓ on every row (<code>pt_priya 12 16</code>, <code>rec_ananya 5 5</code>, <code>rec_vikram 7 7</code>, <code>an_rahul 12 16</code>) and <b>The vault is ready. ✅</b> If you see an ✗, stop here and fix <code>security.sql</code>. A security rule you haven't checked is only a hope.</div>
+    </li>
+
+    <li><strong>See through four people's eyes, then try to break in.</strong>
+      <pre data-file="sql/inspect.sql"><code class="lang-sql"><!--code:minor-04-data-vault/sql/inspect.sql-->-- inspect.sql - questions about the vault itself (the app's "Labels and audit" tab runs these)
+
+-- name: Which columns are masked, and how?
+SELECT OBJECT_SCHEMA_NAME(c.object_id) + '.' + OBJECT_NAME(c.object_id) AS table_name,
+       c.name AS column_name, c.masking_function
+FROM sys.masked_columns AS c
+ORDER BY table_name, c.column_id;
+
+-- name: Which columns are classified?
+SELECT OBJECT_SCHEMA_NAME(sc.major_id) + '.' + OBJECT_NAME(sc.major_id) AS table_name,
+       COL_NAME(sc.major_id, sc.minor_id) AS column_name,
+       sc.label, sc.information_type, sc.rank_desc
+FROM sys.sensitivity_classifications AS sc
+ORDER BY sc.rank DESC, table_name, column_name;
+
+-- name: Which security policies and predicates are on?
+SELECT p.name AS policy, p.is_enabled, pr.predicate_type_desc, pr.operation_desc,
+       OBJECT_NAME(pr.target_object_id) AS table_name, pr.predicate_definition
+FROM sys.security_policies AS p
+JOIN sys.security_predicates AS pr ON pr.object_id = p.object_id
+ORDER BY table_name, pr.predicate_type_desc;
+
+-- name: Who is in which role, and who may unmask what?
+SELECT r.name AS role_name, m.name AS member_name
+FROM sys.database_role_members AS drm
+JOIN sys.database_principals AS r ON r.principal_id = drm.role_principal_id
+JOIN sys.database_principals AS m ON m.principal_id = drm.member_principal_id
+WHERE r.name IN ('placement_team', 'recruiter', 'analyst')
+UNION ALL
+SELECT 'UNMASK: ' + COALESCE(OBJECT_NAME(p.major_id) + '.' + COL_NAME(p.major_id, p.minor_id), 'whole database'),
+       USER_NAME(p.grantee_principal_id)
+FROM sys.database_permissions AS p
+WHERE p.permission_name = 'UNMASK'
+ORDER BY role_name, member_name;
+
+-- name: Audit log: the latest 50 events (turn auditing on in the portal first; replace the URL)
+-- The URL is your storage account, then sqldbauditlogs/&lt;server name&gt;/&lt;database name&gt;/
+SELECT TOP (50) event_time, action_id, succeeded, database_principal_name,
+       LEFT(statement, 200) AS statement, data_sensitivity_information
+FROM sys.fn_get_audit_file('https://AUDIT_STORAGE.blob.core.windows.net/sqldbauditlogs/SQL_SERVER/careers_vault/', DEFAULT, DEFAULT)
+ORDER BY event_time DESC;<!--/code--></code></pre>
+      <pre data-file="app.py"><code class="lang-py"><!--code:minor-04-data-vault/app.py-->"""
+app.py - the Careers Data Vault: one database, four people, four different views.
+
+Run it with:  streamlit run app.py
+Every database call lives in vault.py; this file only arranges the page.
+"""
+
+from contextlib import closing
+
+import pandas as pd
+import streamlit as st
+
+import expected
+import vault
+import vault_data
+
+st.set_page_config(page_title="Careers Data Vault", page_icon="🔐", layout="wide")
+st.title("🔐 RR Skillverse Careers Data Vault")
+st.caption("Candidate data that recruiters, analysts and the placement team all use, each seeing only what their job needs.")
+
+try:
+    settings = vault.get_settings()
+except RuntimeError as exc:
+    st.error(str(exc))
+    st.stop()
+
+WHO = {
+    "pt_priya": "Priya · placement team · sees everything",
+    "rec_ananya": "Ananya · recruiter for TechNova",
+    "rec_vikram": "Vikram · recruiter for FinEdge and GreenCart",
+    "an_rahul": "Rahul · analyst · counts and trends only",
+}
+
+
+def table(columns, rows):
+    st.dataframe(pd.DataFrame([list(r) for r in rows], columns=columns), hide_index=True, width="stretch")
+
+
+def attempt(action):
+    """Open a connection, run action(conn), show any error in plain words."""
+    try:
+        with closing(vault.connect()) as conn:
+            return action(conn)
+    except Exception as exc:
+        st.error(vault.friendly_error(exc))
+        return None
+
+
+tab_eyes, tab_try, tab_labels = st.tabs(["1 · Same query, four people", "2 · Try to break the rules",
+                                         "3 · Labels, policies and audit"])
+
+# ---------------------------------------------------------------------------
+# Tab 1: one SELECT, run as each demo user
+# ---------------------------------------------------------------------------
+with tab_eyes:
+    user = st.radio("Look at the data as…", list(WHO), format_func=WHO.get, horizontal=True)
+    what = st.radio("Table", ["dbo.candidates", "dbo.applications"], horizontal=True)
+    sql = (f"SELECT {', '.join(expected.COLUMNS)} FROM dbo.candidates ORDER BY candidate_id" if what == "dbo.candidates"
+           else "SELECT application_id, candidate_id, company_id, role_title, applied_on, stage "
+                "FROM dbo.applications ORDER BY application_id")
+    st.code(sql, language="sql")
+    if st.button(f"▶ Run as {user}", type="primary"):
+        result = attempt(lambda conn: vault.run_as(conn, user, sql))
+        if result:
+            table(*result)
+            want = len(expected.visible_candidates(user) if what == "dbo.candidates" else expected.visible_applications(user))
+            st.caption(f"{len(result[1])} row(s). The answer sheet (expected.py) says {want}."
+                       + (" ✓" if len(result[1]) == want else " ✗ check security.sql"))
+    st.info("The query is identical every time. The **database** decides which rows (row-level security) "
+            "and which values (dynamic data masking) each person gets. The app has no `WHERE recruiter = …`.")
+
+# ---------------------------------------------------------------------------
+# Tab 2: each trial runs one statement as a demo user
+# ---------------------------------------------------------------------------
+TRIALS = [
+    ("rec_ananya", "Move a FinEdge application (1003) to Interview: it isn't hers",
+     "UPDATE dbo.applications SET stage = 'Interview' WHERE application_id = 1003;\nSELECT @@ROWCOUNT AS rows_changed;",
+     "0 rows changed, and no error: the FILTER predicate hides the row, so the UPDATE never finds it."),
+    ("rec_ananya", "Move her own application (1002) to Screening",
+     "UPDATE dbo.applications SET stage = 'Screening' WHERE application_id = 1002;\nSELECT @@ROWCOUNT AS rows_changed;",
+     "1 row changed: her company, her job."),
+    ("rec_ananya", "Log an application for FinEdge (company 2)",
+     "INSERT INTO dbo.applications (candidate_id, company_id, role_title, applied_on, stage)\n"
+     "VALUES ('K002', 2, 'Data Analyst', '2027-02-10', 'Applied');",
+     "Refused with an error: the BLOCK predicate (AFTER INSERT) stops rows she couldn't see afterwards."),
+    ("rec_ananya", "Hand her own application (1002) over to MediSure (company 4)",
+     "UPDATE dbo.applications SET company_id = 4 WHERE application_id = 1002;",
+     "Refused: the BLOCK predicate (AFTER UPDATE) stops her moving a row out of her own view."),
+    ("an_rahul", "Change a candidate's city",
+     "UPDATE dbo.candidates SET city = 'Delhi' WHERE candidate_id = 'K001';",
+     "Permission denied: analysts have SELECT only."),
+    ("an_rahul", "Read the CTC column",
+     "SELECT candidate_id, full_name, current_ctc_lpa FROM dbo.candidates WHERE candidate_id IN ('K006', 'K009');",
+     "Masked: names show as Sxxxxx and Vxxxxx, CTC as 0.00."),
+    ("an_rahul", "…but filter on it (the masking weak spot)",
+     "SELECT candidate_id, full_name, current_ctc_lpa FROM dbo.candidates WHERE current_ctc_lpa &gt;= 15;",
+     "2 rows: K006 and K009. The values are masked, but the WHERE clause used the REAL numbers, so Rahul "
+     "has learned who earns 15 LPA or more. Masking hides values on screen; it is not a lock. "
+     "Sensitive columns need RLS, column permissions or encryption too."),
+]
+with tab_try:
+    st.write("Each card runs one statement as a demo user. Predict the result first, then press the button.")
+    for i, (who, label, trial_sql, lesson) in enumerate(TRIALS):
+        with st.container(border=True):
+            st.markdown(f"**{who}** · {label}")
+            st.code(trial_sql, language="sql")
+            if st.button("Try it", key=f"trial{i}"):
+                try:
+                    with closing(vault.connect()) as conn:
+                        columns, rows = vault.run_as(conn, who, trial_sql)
+                    st.write(f"✅ Allowed ({len(rows)} row(s) returned)")
+                    if rows:
+                        table(columns, rows)
+                except Exception as exc:
+                    st.write(vault.friendly_error(exc))
+                st.caption(f"Why: {lesson}")
+    st.caption("Trials change data. Run `python setup_vault.py` to reset everything.")
+
+# ---------------------------------------------------------------------------
+# Tab 3: the vault describing itself (system views), and the audit log
+# ---------------------------------------------------------------------------
+with tab_labels:
+    questions = vault.load_named("inspect.sql")
+    title = st.selectbox("Ask the database about its own security", list(questions))
+    st.code(questions[title], language="sql")
+    if st.button("▶ Run as yourself (admin)"):
+        result = attempt(lambda conn: vault.run_query(conn, questions[title]))
+        if result:
+            table(*result)
+            st.caption(f"{len(result[1])} row(s)")
+    st.caption(f"Data: {len(vault_data.CANDIDATES)} fictional candidates. Server: `{settings['server']}`")<!--/code--></code></pre>
+      <pre data-shell="Terminal"><code class="lang-sh">streamlit run app.py</code></pre>
+      <p>In <b>tab 1</b>, run the candidates query as each person. In <b>tab 2</b>, guess each result <em>before</em> you press <b>Try it</b>:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Trial</th><th>Result</th><th>What did it</th></tr></thead>
+          <tbody>
+            <tr><td>1 · Ananya edits a FinEdge application</td><td>0 rows changed, no error</td><td>Filter predicate: for her, the row doesn't exist</td></tr>
+            <tr><td>2 · Ananya edits her own application</td><td>1 row changed</td><td>Allowed</td></tr>
+            <tr><td>3 · Ananya adds an application for FinEdge</td><td>Refused</td><td>Block predicate, <code>AFTER INSERT</code></td></tr>
+            <tr><td>4 · Ananya moves her application to MediSure</td><td>Refused</td><td>Block predicate, <code>AFTER UPDATE</code></td></tr>
+            <tr><td>5 · Rahul changes a city</td><td>Permission denied</td><td>His role has <code>SELECT</code> only</td></tr>
+            <tr><td>6 · Rahul reads salaries</td><td>0.00</td><td>Mask</td></tr>
+            <tr><td>7 · Rahul asks <em>who</em> earns 15 LPA or more</td><td><strong>2 rows: K006 and K009</strong></td><td>Nothing stopped him</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn"><span class="title">Trial 7 is the most important result on this page</span>The salaries are masked, yet Rahul now knows who earns at least 15 LPA. The mask changes what is <em>shown</em>; the <code>WHERE</code> clause still uses the real number. With enough guesses he could find every exact salary. Microsoft's documentation says the same: masking shouldn't be used alone. If analysts must never learn salaries, take the column away with <code>DENY SELECT</code>, or give them a table of averages.</div>
+    </li>
+
+    <li><strong>Turn on auditing, and catch yourself reading a PAN.</strong> Portal → your <b>SQL server</b> → <b>Security</b> → <b>Auditing</b> → switch on <b>Enable Azure SQL Auditing</b> → tick <b>Storage</b> → choose <code>strrdata&lt;yourname&gt;</code> → storage authentication type <b>Managed Identity</b> → <b>Advanced properties</b> → <b>Retention (Days)</b> <code>7</code> → <b>Save</b>. (The default, 0, keeps the logs for ever.)
+      <p>Wait a few minutes, then run some queries in tab 1. Now open <code>sql/inspect.sql</code> and, in the last query, replace <code>AUDIT_STORAGE</code> with your storage account's name and <code>SQL_SERVER</code> with your server's short name. In <b>tab 3</b>, choose the audit question and run it.</p>
+      <div class="you-should-see">your recent queries, newest first, with <code>database_principal_name</code> showing which demo user ran each one. In <code>data_sensitivity_information</code>, queries that touched the PAN column list the label <b>Highly Confidential</b>. That is Priya's proof. Audit records can take several minutes to arrive.</div>
+    </li>
+
+    <li><strong>Find your labels, and meet a catalogue.</strong> Portal → database <code>careers_vault</code> → <b>Security</b> → <b>Data Discovery &amp; Classification</b>. The <b>Overview</b> tab counts your labels, and the <b>Classification</b> tab may recommend columns that you missed.
+      <p>One database can describe itself. A company has hundreds, so it needs a <strong>catalogue</strong> that covers all of them. If your Fabric trial from <a href="minor-02-student-lakehouse.html">N2</a> is still running, open the <b>OneLake catalog</b> from Fabric's left menu:</p>
+      <ul>
+        <li><b>Explore</b>: find any lakehouse, warehouse or report, and see who owns it.</li>
+        <li><b>Govern</b>: see which items lack a description, a label or an endorsement.</li>
+        <li><b>Secure</b>: see who has which role across workspaces.</li>
+      </ul>
+      <p>Open your N2 lakehouse there, add a description, and set its endorsement to <b>Promoted</b>. Anyone who can edit an item may promote it. <b>Certified</b> is stronger: only people chosen by an administrator can give it.</p>
+      <div class="you-should-see">seven classified columns in the database's overview, and your lakehouse with a <b>Promoted</b> badge in the catalogue.</div>
+    </li>
+  </ol>
+
+  <!-- ============================================================= -->
+  <h2 id="understand">🔍 Understand the code</h2>
+  <div class="walkthrough">
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">phone VARCHAR(15)
+  MASKED WITH (FUNCTION = 'partial(0,"XXXXXX",4)')</code></pre>
+      <div class="why"><p><strong>A mask is a display rule.</strong> <code>partial(0,"XXXXXX",4)</code> shows no characters from the start, then <code>XXXXXX</code>, then the last four. <code>email()</code> keeps the first letter. <code>default()</code> hides everything: a number becomes 0 and a date becomes 1900-01-01. The stored value doesn't change.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">GRANT UNMASK ON dbo.candidates(phone) TO recruiter;</code></pre>
+      <div class="why"><p><strong>Least privilege, one column at a time.</strong> Recruiters must phone people, so they get the phone number. Nobody asked for the PAN, so nobody gets it. A plain <code>GRANT UNMASK TO …</code> opens the whole database and belongs to the placement team only.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">CREATE FUNCTION sec.fn_company_access(@company_id INT)
+RETURNS TABLE WITH SCHEMABINDING AS RETURN
+  SELECT 1 AS allowed WHERE …</code></pre>
+      <div class="why"><p><strong>The predicate function.</strong> It returns one row for "yes" and no rows for "no". SQL Server joins it to the table for every query. <code>SCHEMABINDING</code> stops anyone changing the tables underneath it, and means that users need no permission on <code>sec.recruiter_companies</code>.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">OR IS_ROLEMEMBER('db_owner') = 1</code></pre>
+      <div class="why"><p><strong>Administrators aren't exempt by default.</strong> Row-level security filters even a <code>db_owner</code>. Without this line, you would query your own table and get 0 rows. Masking is different: administrators always see full values.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-sql">ADD FILTER PREDICATE … ON dbo.applications,
+ADD BLOCK  PREDICATE … ON dbo.applications AFTER INSERT</code></pre>
+      <div class="why"><p><strong>Quiet and loud.</strong> A <em>filter</em> hides rows from <code>SELECT</code>, <code>UPDATE</code> and <code>DELETE</code> without an error, so it doesn't even reveal that hidden rows exist. A <em>block</em> refuses a write with an error, because silently losing someone's work would be worse.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">EXECUTE AS USER = 'rec_ananya' WITH COOKIE INTO @cookie;
+… run the query …
+REVERT WITH COOKIE = @cookie;</code></pre>
+      <div class="why"><p><strong>Borrow a user, then come back.</strong> Between the two lines the database treats you as Ananya. Only the code holding the cookie can switch back, so typed SQL can't climb up to your admin rights. The <code>finally</code> block makes sure that the switch back happens even after an error.</p></div>
+    </div>
+    <div class="row">
+      <pre data-nocopy><code class="lang-py">if user not in DEMO_USERS:
+    raise ValueError(...)</code></pre>
+      <div class="why"><p><strong>An allow-list.</strong> A user name can't be passed as a <code>?</code> parameter in <code>EXECUTE AS</code>, so it goes into the SQL text. Text built from input is how SQL injection happens. Checking against a fixed list removes the risk.</p></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= -->
+  <h2 id="ai-assistant">🤖 Build it with an AI assistant</h2>
+  <div class="prompt-box">
+    <header>📋 Project prompt · N4 Careers Data Vault <span class="tools">GitHub Copilot (Agent mode) · Claude Code · Codex</span></header>
+    <pre><code>Help me build a beginner-friendly data security project on Azure SQL Database. Explain each step.
+
+CONTEXT
+- Azure SQL Database careers_vault, server and database names in .env. I ran `az login` and I'm the Entra admin.
+- Tables: companies, candidates (name, email, phone, birth date, PAN, salaries), applications.
+- Python 3.12, mssql-python, azure-identity, streamlit, pandas.
+
+RULES OF ACCESS
+- placement_team: all rows, everything unmasked, can write.
+- recruiter: only applications for their own companies and those candidates; name, email, phone unmasked;
+  PAN, birth date and salaries masked; may insert/update applications for their companies only.
+- analyst: all rows, every personal column masked, read only.
+
+FILES TO CREATE
+- vault_data.py (fictional data, single source), expected.py (what each user should see, in plain Python).
+- sql/schema.sql with MASKED WITH, sql/security.sql with roles, column-level GRANT UNMASK, two inline
+  predicate functions WITH SCHEMABINDING, one security policy with FILTER and BLOCK predicates.
+- sql/classify.sql, sql/inspect.sql.
+- vault.py: run_as(user, sql) using EXECUTE AS USER ... WITH COOKIE and REVERT in a finally block.
+- app.py: the same query as four users, plus trials that try to break each rule.
+
+RULES
+- No passwords. No per-user WHERE clauses in app.py. Only allow-listed user names in SQL text.
+- All data fictional: example.com emails, made-up PANs.
+
+DEFINITION OF DONE
+1. setup_vault.py shows 12/16, 5/5, 7/7 and 12/16 (candidates/applications) with a tick on each.
+2. A recruiter's insert for another company is refused.
+3. You can show me one way the masking can be worked around, and tell me how to prevent it.</code></pre>
+  </div>
+  <p><strong>Then review it:</strong> did it add <code>WHERE company_id = …</code> to the app, so that the demo only looks secure? Did it forget the block predicates? Did it claim that masking "encrypts" the data? (It doesn't.)</p>
+
+  <!-- ============================================================= -->
+  <h2 id="test">🧪 Test it</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Check</th><th>Expected result</th></tr></thead>
+      <tbody>
+        <tr><td><code>python setup_vault.py</code></td><td>Four ✓: 12/16, 5/5, 7/7, 12/16</td></tr>
+        <tr><td>Tab 1, candidates, as Ananya</td><td>K001, K002, K006, K007, K011, with phones clear and PANs like <code>QWXXXXXXXK</code></td></tr>
+        <tr><td>Tab 1, candidates, as Rahul</td><td>12 rows; K001 is <code>Axxxxx</code>, <code>aXXX@XXXX.com</code>, <code>XXXXXX0101</code>, 1900-01-01, 0.00</td></tr>
+        <tr><td>Trial 1</td><td><code>rows_changed</code> = 0 and no error</td></tr>
+        <tr><td>Trials 3 and 4</td><td>"Blocked by row-level security"</td></tr>
+        <tr><td>Trial 7</td><td>2 rows, K006 and K009</td></tr>
+        <tr><td>Tab 3, masked columns</td><td>7 rows</td></tr>
+        <tr><td>Tab 3, security policies</td><td>4 predicates (2 filter, 2 block), all enabled</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Trial 2 changes data. Run <code>python setup_vault.py</code> again to reset everything.</p>
+
+  <!-- ============================================================= -->
+  <h2 id="troubleshooting">🛟 Troubleshooting</h2>
+  <details class="fix"><summary>🔑 <code>Login failed</code></summary><p>The account in <code>az account show</code> must be the server's Microsoft Entra admin: portal → SQL server → <b>Microsoft Entra ID</b>.</p></details>
+  <details class="fix"><summary>🧱 The firewall blocked your IP address</summary><p>The server → <b>Networking</b> → <b>Add your client IPv4 address</b> → <b>Save</b>. Wait a minute and try again.</p></details>
+  <details class="fix"><summary><code>Cannot ALTER … because it is being referenced by object 'careers_policy'</code></summary><p>That is <code>SCHEMABINDING</code> doing its job. Drop the policy first, change the function, then create the policy again. <code>security.sql</code> does this in the right order.</p></details>
+  <details class="fix"><summary>I see every row and no masks</summary><p>You are looking as yourself, the administrator. Choose a demo user in tab 1, or start your own query with <code>EXECUTE AS USER = 'an_rahul';</code> and end it with <code>REVERT;</code>.</p></details>
+  <details class="fix"><summary>A recruiter sees 0 rows</summary><p>Check <code>sec.recruiter_companies</code>. The name there must be exactly the database user's name, because the function compares it with <code>USER_NAME()</code>.</p></details>
+  <details class="fix"><summary>The audit query fails or returns nothing</summary><p>Check the two names in the URL and keep the final <code>/</code>. Then wait: the first records can take several minutes. If the error mentions access, the server's managed identity needs the <b>Storage Blob Data Contributor</b> role on the storage account.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="check">❓ Quick check</h2>
+  <details class="check"><summary>What is the difference between authentication and authorisation?</summary><p><strong>Authentication</strong> proves who you are. <strong>Authorisation</strong> decides what you may do.</p></details>
+  <details class="check"><summary>Which feature limits the rows that a user can see in a table?</summary><p><strong>Row-level security.</strong></p></details>
+  <details class="check"><summary>Does dynamic data masking change the stored data?</summary><p>No. It changes what is returned to users without the <code>UNMASK</code> permission.</p></details>
+  <details class="check"><summary>An analyst can filter on a masked salary column. What does that show?</summary><p>That masking alone isn't a security boundary. Values can be inferred, so combine it with permissions, row-level security or encryption.</p></details>
+  <details class="check"><summary>Which category of SQL do GRANT and REVOKE belong to?</summary><p><strong>DCL</strong>, data control language.</p></details>
+  <details class="check"><summary>Which feature records who ran which query, and when?</summary><p><strong>Auditing.</strong> It can write to a storage account, Log Analytics or Event Hubs.</p></details>
+  <details class="check"><summary>What is a data catalogue for?</summary><p>Finding what data an organisation has, who owns it, how sensitive it is and whether it can be trusted.</p></details>
+
+  <!-- ============================================================= -->
+  <h2 id="cleanup">🧹 Clean up</h2>
+  <ul>
+    <li><strong>Turn auditing off</strong> (server → <b>Auditing</b>) when you have your screenshot. Otherwise it keeps logging every database on the server.</li>
+    <li>Delete the <code>sqldbauditlogs</code> container in the storage account if you don't want to keep the logs.</li>
+    <li><strong>Keep or delete <code>careers_vault</code>.</strong> No later project needs it. On the free offer it pauses itself and costs nothing.</li>
+    <li><strong>Keep the server</strong>: P1 and P2 use it.</li>
+  </ul>
+
+  <!-- ============================================================= -->
+  <h2 id="ship">🚀 Ship it</h2>
+  <ol class="steps">
+    <li><strong>Add the README and AGENTS.md</strong> from <code>code/minor-04-data-vault/</code>, with "What I learned" in your own words.</li>
+    <li><strong>Screenshot</strong> tab 1 as Ananya and as Rahul, side by side, as <code>docs/screenshot.png</code>. The data is fictional, so it is safe to publish. Say so in the README.</li>
+    <li><strong>Publish</strong> with <a href="../setup/github-publish.html">S5</a>. Suggested name: <code>careers-data-vault</code>. Check that <code>.env</code> isn't committed, and that your storage account's name isn't left in <code>inspect.sql</code>.</li>
+    <li><strong>Topics</strong>: <code>azure-sql</code> <code>row-level-security</code> <code>data-masking</code> <code>data-governance</code> <code>dp-900</code> <code>dp-300</code>.</li>
+  </ol>
+  <h3>Resume bullet</h3>
+  <div class="callout story"><em>Secured a candidate database on Azure SQL shared by recruiters, analysts and a placement team: role-based access, dynamic data masking with column-level UNMASK, row-level security with filter and block predicates, sensitivity classification and auditing. Verified each role's view against an independent answer sheet, and documented an inference weakness in masking with its fix.</em></div>
+  <h3>LinkedIn post idea</h3>
+  <p>"I masked every salary in a database, then found out who earns the most without ever seeing a number. SELECT … WHERE salary >= 15 still works on a masked column, because masking only changes what is displayed. This week I built a careers data vault on Azure SQL: one query, four people, four different answers, all decided by the database. Code: [GitHub link] #BuildShipGetHired #RRSkillverse #AzureSQL #DataSecurity #DP900"</p>
+
+  <!-- ============================================================= -->
+  <h2 id="further">🌱 Take it further</h2>
+  <div class="grid two">
+    <div class="card"><span class="chip level">Easy</span><h4>A new recruiter</h4><p>Add a recruiter for MediSure (company 4). Work out what they should see before you run it, and add them to <code>expected.py</code>.</p></div>
+    <div class="card"><span class="chip level">Easy</span><h4>Close trial 7</h4><p>Use <code>DENY SELECT ON dbo.candidates(current_ctc_lpa) TO analyst</code>, then run trials 6 and 7 again. What breaks, and is that acceptable?</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>Safe averages</h4><p>Give analysts a table of average salary by role that leaves out any group with fewer than three people. Why does the minimum matter?</p></div>
+    <div class="card"><span class="chip level">Medium</span><h4>A real person</h4><p>Create a user for a second Entra account with <code>CREATE USER … FROM EXTERNAL PROVIDER</code>, add it to <code>analyst</code>, and sign in as them.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Always Encrypted</h4><p>Encrypt the PAN column so that not even the administrator can read it. List what you can no longer do with the column.</p></div>
+    <div class="card"><span class="chip level">Stretch</span><h4>Right to erasure</h4><p>A candidate asks you to delete their data. Write a procedure that removes them everywhere and logs that it happened, without logging who they were.</p></div>
+  </div>
+
+  <div class="callout concept">
+    <span class="title">Coming next</span>
+    <strong><a href="major-01-analytics-platform.html">P1 · ShopNest Analytics Platform</a></strong>: you've built each layer on its own. Now join them: a lake, a lakehouse, a star-schema warehouse and a Power BI model where each regional manager sees only their own region, all kept in Git.
+  </div>
+
+</div>
+</main>
+<script src="../assets/js/book.js"></script>
+</body>
+</html>

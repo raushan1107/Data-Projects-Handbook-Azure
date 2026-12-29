@@ -1,0 +1,25 @@
+-- query.asaql - the same alert rule written for Azure Stream Analytics (for comparison only).
+-- A Stream Analytics job reads the event hub (input alias: orders-in), and writes
+-- every minute's numbers to one output and only the alerts to another.
+-- You don't need to create this job: the page compares it with Fabric Real-Time Intelligence.
+
+WITH per_minute AS (
+    SELECT
+        System.Timestamp() AS window_end,                       -- the end of each 1-minute window
+        COUNT(*) AS orders,
+        SUM(CASE WHEN status = 'payment_failed' THEN 1 ELSE 0 END) AS failed,
+        SUM(CASE WHEN status = 'placed' THEN CAST(amount_inr AS bigint) ELSE 0 END) AS sales_inr
+    FROM [orders-in] TIMESTAMP BY event_time                    -- use the order's time, not arrival time
+    GROUP BY TumblingWindow(minute, 1)                          -- back-to-back, non-overlapping minutes
+)
+
+-- Output 1: every minute (for a dashboard)
+SELECT window_end, orders, failed, sales_inr
+INTO [minutes-out]
+FROM per_minute
+
+-- Output 2: only the minutes that break the payment rule (for an alert)
+SELECT window_end, orders, failed, CAST(failed AS float) / orders AS failure_rate
+INTO [alerts-out]
+FROM per_minute
+WHERE orders >= 30 AND CAST(failed AS float) / orders > 0.2
